@@ -36,13 +36,25 @@ python3 tools/check_image.py /path/to/merged-binary.bin
 
 ## 菜包构建与下一步
 
-1. 参照[上游工程说明](../firmware/AGENTS.md)固定 ESP-IDF 版本及组件，按[发行工作流](../firmware/.github/workflows/release.yml)使用 espressif/idf:release-v6.1 并记录实际镜像摘要。确认目标配置后在独立构建目录测量原版大小。构建脚本会改本地 sdkconfig 与 build，不能直接覆盖已有目标的配置。
-2. 在已激活目标 SDK 的终端执行以下命令。成功后记录 IDF 版本、目标、语言、唤醒词、app 和 assets 大小，并与发布包解释差异。
+提交 `90da330` 在微雪 ESP32-S3-Touch-AMOLED-2.16 配置下完成编译和合并。使用 `espressif/idf:release-v6.1`，镜像摘要 `sha256:fa1b85b314e104e8b27db06c51ba232fce83146118b7c22858fb71d668d66d39`，ESP-IDF `v6.1.1-990-gf055aa2808c`，ESP-SR 2.4.7。已重新跑通上游 206 个测试、导航测试和 2 项唤醒词测试。
+
+在已激活 ESP-IDF 的终端，从仓库根目录执行。脚本会更新 firmware 下的本地构建配置。
 
 ```sh
 idf.py --version
 ./build.sh
+python3 tools/check_image.py firmware/build/merged-binary.bin
 ```
 
-3. 在 [2.16 板级入口](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
-4. 备份原设备并校验备份可读，保留本地恢复路径。对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再接单模型和本地工具。
+| 16 MiB 布局 | 本次占用 | 分区剩余 |
+|---|---:|---:|
+| 单个 OTA 应用槽 | 2,820,544 B | 1,308,224 B |
+| 资源 | 5,376,384 B | 3,012,224 B |
+
+合并镜像 SHA-256 为 `e5c5cc8561b014685ebb632736a601a81eb264b29ea7ab1afb7d637e99e26a68`。分区、应用摘要与资源校验和通过。包内含 mn7_cn、fst，中文命令表只有“菜包”（cai bao），阈值 0.2。镜像供本地测试，未刷机。该结果来自菜包构建，不能把与上游发布包的所有大小差异归因于换词功能。
+
+### 下一步
+
+1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。
+2. 在 [2.16 板级入口](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
+3. 对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再接单模型和本地工具。
