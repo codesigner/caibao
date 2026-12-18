@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <string>
 #include "alarm/book.h"
+#include "assistant/face.h"
 #include "companion/navigation.h"
 #include "focus/panel.h"
 #include "home/view.h"
@@ -29,6 +30,18 @@ uint8_t ringing = 0;
 time_t alarm_offset = 0;
 time_t wallTime() { return time(nullptr) + alarm_offset; }
 caibao::WeatherClient client;
+caibao::Face face;
+caibao::Voice voice = caibao::Voice::Idle;
+void nextVoice() {
+    voice = static_cast<caibao::Voice>((static_cast<unsigned>(voice) + 1) % 4);
+    dirty = true;
+}
+void animate(uint32_t now) {
+    unsigned level = voice == caibao::Voice::Speaking || voice == caibao::Voice::Listening
+                         ? (now / 91 * 7) % 16
+                         : 0;
+    face.Update(voice, now, level);
+}
 bool tomorrow = false;
 time_t home_minute = -1;
 caibao::FocusTimer focus;
@@ -95,7 +108,7 @@ void render() {
     const auto accent = accents[i];
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(ink), 0);
-    if (page == Page::Home || page == Page::Focus || ringing) {
+    if (page == Page::Home || page == Page::Focus || page == Page::Assistant || ringing) {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 22,
               &lv_font_montserrat_20, accents[0]);
         auto* root = lv_obj_create(lv_screen_active());
@@ -105,7 +118,10 @@ void render() {
         lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
         if (ringing)
             caibao::DrawRing(root, chinese);
-        else if (page == Page::Focus)
+        else if (page == Page::Assistant) {
+            face.Build(root, chinese);
+            animate(1000);
+        } else if (page == Page::Focus)
             panel.Build(root, chinese, focus, clock_ms);
         else
             caibao::DrawHome(root, chinese, client.weather, wallTime(), tomorrow, alarms.Next());
@@ -115,17 +131,8 @@ void render() {
               &lv_font_montserrat_20, accent);
         label(titles[i], 77, chinese, 0xffffff);
         box(112, 140, 256, 158, 78, accent);
-        if (page == Page::Assistant) {
-            for (int x : {184, 278})
-                box(x, 190, 18, 38, 9, ink);
-            for (int x : {155, 291})
-                box(x, 232, 34, 12, 6, 0xff9283);
-            box(222, 226, 36, 16, 8, ink);
-            box(221, 221, 38, 13, 6, accent);
-        } else {
-            constexpr const char* values[] = {"", "", "", "shù", "01:24"};
-            label(values[i], i == 3 ? 197 : 191, i == 3 ? chinese : &lv_font_montserrat_48, ink);
-        }
+        label(i == 3 ? "shù" : "01:24", i == 3 ? 197 : 191,
+              i == 3 ? chinese : &lv_font_montserrat_48, ink);
         label(details[i], 330, chinese, 0xffffff);
     }
     if (!options && !ringing)
@@ -187,6 +194,10 @@ void key(SDL_Keycode code, int64_t now) {
     }
     if (options)
         return;
+    if (code == SDLK_SPACE && page == Page::Assistant) {
+        nextVoice();
+        return;
+    }
     if (code == SDLK_SPACE && page == Page::Focus) {
         toggleFocus();
         return;
@@ -226,6 +237,10 @@ void up(int x, int y) {
         }
         return;
     }
+    if (page == Page::Assistant && tap) {
+        nextVoice();
+        return;
+    }
     if (page == Page::Home && tap) {
         tomorrow = !tomorrow;
         dirty = true;
@@ -253,6 +268,16 @@ bool test() {
         if (static_cast<int>(page) != i)
             return false;
         render();
+        if (page == Page::Assistant) {
+            for (int n = 0; n < 4; n++) {
+                nextVoice();
+                animate(1370);
+                lv_refr_now(nullptr);
+                const auto file = "voice-" + std::to_string(n) + ".bmp";
+                if (SDL_SaveBMP(SDL_GetWindowSurface(window), file.c_str()) != 0)
+                    return false;
+            }
+        }
         const auto name = "page-" + std::to_string(i) + ".bmp";
         if (SDL_SaveBMP(SDL_GetWindowSurface(window), name.c_str()) != 0)
             return false;
@@ -443,6 +468,10 @@ int main(int argc, char** argv) {
             update(SDL_GetTicks64());
             if (dirty)
                 render();
+            else if (page == Page::Assistant && !ringing) {
+                animate(SDL_GetTicks());
+                lv_refr_now(nullptr);
+            }
         }
     }
     lv_obj_clean(lv_screen_active());

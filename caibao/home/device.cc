@@ -1,6 +1,7 @@
 #include "home/device.h"
 #include <cstdlib>
 #include "alarm/device.h"
+#include "assistant/codec.h"
 #include "companion/navigation.h"
 #include "focus/device.h"
 
@@ -82,6 +83,10 @@ struct Desktop {
     uint32_t pressed_ring = 0;
     uint32_t next_alarm = 0;
     companion::Page page = companion::Page::Home;
+    Face face;
+    bool face_visible = false;
+    bool live = false;
+    uint32_t pressed_at = 0;
     FocusPanel panel;
     FocusSnapshot focus;
     bool pressed = false;
@@ -92,6 +97,45 @@ struct Desktop {
 void Tick(lv_timer_t* timer) {
     auto& view = *static_cast<Desktop*>(lv_timer_get_user_data(timer));
     auto token = alarm::RingToken();
+    if (!token && view.ring) {
+        view.ring = 0;
+        view.pressed = false;
+        view.rendered = 0;
+        view.rebuild = true;
+    }
+    auto state = Application::GetInstance().GetDeviceState();
+    const bool live = state == kDeviceStateListening || state == kDeviceStateSpeaking ||
+                      state == kDeviceStateConnecting;
+    const bool allowed = Seconds() >= show_until.load() && !token;
+    const bool show_face =
+        allowed && (live || (state == kDeviceStateIdle && view.page == companion::Page::Assistant));
+    if (show_face != view.face_visible || (show_face && live != view.live)) {
+        view.pressed = false;
+        view.face_visible = show_face;
+        view.live = live;
+        view.rebuild = true;
+        view.panel.CloseOptions();
+        lv_obj_set_height(view.root, show_face && live ? 340 : 420);
+        lv_obj_align(view.root, LV_ALIGN_TOP_MID, 0, 60);
+        lv_timer_set_period(timer, show_face ? 90 : 180);
+        if (!show_face)
+            MeteredCodec::Sample(Voice::Idle);
+    }
+    if (show_face) {
+        if (view.rebuild) {
+            lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clean(view.root);
+            view.face.Build(view.root,
+                            lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+            view.rebuild = false;
+        }
+        auto mode = state == kDeviceStateListening    ? Voice::Listening
+                    : state == kDeviceStateSpeaking   ? Voice::Speaking
+                    : state == kDeviceStateConnecting ? Voice::Connecting
+                                                      : Voice::Idle;
+        view.face.Update(mode, lv_tick_get(), MeteredCodec::Sample(mode));
+        return;
+    }
     if (token) {
         if (view.ring != token) {
             view.ring = token;
@@ -103,10 +147,6 @@ void Tick(lv_timer_t* timer) {
             DrawRing(view.root, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
         }
         return;
-    }
-    if (view.ring) {
-        view.ring = 0;
-        view.rendered = 0;
     }
     const auto next_alarm = alarm::NextAlarm();
     if (view.next_alarm != next_alarm) {
@@ -201,6 +241,7 @@ void AttachHome() {
             if (code == LV_EVENT_PRESSED) {
                 view.pressed = true;
                 view.pressed_ring = view.ring;
+                view.pressed_at = lv_tick_get();
                 view.start = pt;
                 return;
             }
@@ -218,11 +259,27 @@ void AttachHome() {
                 }
                 return;
             }
-            if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
+            auto& app = Application::GetInstance();
+            const auto state = app.GetDeviceState();
+            if (state != kDeviceStateIdle) {
+                if (tap && view.face_visible && view.live &&
+                    (state == kDeviceStateListening || state == kDeviceStateSpeaking))
+                    app.ToggleChatState();
                 return;
+            }
+            if (view.live && view.face_visible)
+                return;
+            if (tap && !view.panel.options &&
+                (view.page == companion::Page::Assistant ||
+                 lv_tick_elaps(view.pressed_at) >= 600)) {
+                app.ToggleChatState();
+                return;
+            }
             if (!view.panel.options && std::abs(dx) >= 72 && 2 * std::abs(dx) > 3 * std::abs(dy)) {
-                view.page = view.page == companion::Page::Home ? companion::Page::Focus
-                                                               : companion::Page::Home;
+                constexpr companion::Page pages[] = {companion::Page::Home, companion::Page::Focus,
+                                                     companion::Page::Assistant};
+                const auto index = static_cast<unsigned>(view.page);
+                view.page = pages[(index + (dx < 0 ? 1 : 2)) % 3];
                 view.rebuild = true;
                 return;
             }

@@ -15,6 +15,7 @@
 | 为什么选小智原版，哪些结论能复核 | [调研与决策记录](caibao/docs/research/README.md) |
 | 离线响铃、工作日和贪睡 | [闹钟使用说明](caibao/docs/alarm.md) |
 | 时钟、天气与城市设置 | [桌面使用说明](caibao/docs/home.md) |
+| 菜包头像与打断 | [语音状态和触控](caibao/docs/assistant.md) |
 | 番茄钟使用和测试 | [本地计时与语音控制](caibao/docs/focus.md) |
 | 不刷机预览五页导航 | [Linux PC 模拟器](caibao/simulator/README.md) |
 | 当前进度、启动步骤、下一项工作 | [开发记录](caibao/docs/progress.md) |

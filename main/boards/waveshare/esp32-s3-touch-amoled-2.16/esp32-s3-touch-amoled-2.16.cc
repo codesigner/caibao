@@ -15,6 +15,7 @@
 #endif
 #ifdef CAIBAO_DESKTOP
 #include "home/device.h"
+#include "assistant/codec.h"
 #include "alarm/device.h"
 #endif
 #include "config.h"
@@ -390,7 +391,11 @@ public:
     }
 
     virtual AudioCodec* GetAudioCodec() override {
+#ifdef CAIBAO_DESKTOP
+        static caibao::MeteredCodec audio_codec(
+#else
         static BoxAudioCodec audio_codec(
+#endif
             i2c_bus_, 
             AUDIO_INPUT_SAMPLE_RATE, 
             AUDIO_OUTPUT_SAMPLE_RATE,
