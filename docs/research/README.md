@@ -12,8 +12,8 @@ ESP32 是芯片系列。经典 ESP32 常见 Xtensa LX6，S2/S3 用 Xtensa LX7，
 
 | 来源 | 可以复用或参考 | 选择理由及边界 |
 |---|---|---|
-| [小智原版](https://github.com/78/xiaozhi-esp32/tree/8b51b123bcbc4bd7877f5fcab326fb774bff4f78) | main 入口、Application 事件循环、Board、AudioService、Protocol、OTA、MCP | 保持上游协议兼容，跟进修复。单从原版起步需要重做学习与日常应用 |
-| [星期八 v1.0.0](https://github.com/happydamon/eighthday-ai-companion/tree/v1.0.0) | MIT，专门适配 2.16。天气、闹钟、计时、汉字、日常提醒、在线音乐均有 MCP，另有灵感盲盒、主题和桌面 | 推荐基线。用户已刷入并完成配网。app_ui.cc 约 7298 行，逐页分离。模拟器文档以 Windows MSVC + SDL2 为主，Linux 尚需验证 |
+| [小智原版](https://github.com/78/xiaozhi-esp32/tree/4de00aed740595a8713b01f8332b9b2cf30685bc) | main 入口、Application 事件循环、Board、AudioService、Protocol、OTA、MCP | 保持上游协议兼容，跟进修复。单从原版起步需要重做学习与日常应用 |
+| [星期八 v1.0.0](https://github.com/happydamon/eighthday-ai-companion/tree/v1.0.0) | MIT，专门适配 2.16。天气、闹钟、计时、汉字、日常提醒、在线音乐均有 MCP，另有灵感盲盒、主题和桌面 | 仅作功能对照。用户已刷入并完成配网。app_ui.cc 约 7298 行，逐页分离。模拟器文档以 Windows MSVC + SDL2 为主，Linux 尚需验证 |
 | [AMOLED Media](https://github.com/iceyou2021/Waveshare-ESP32-S3-Touch-AMOLED-2.16-Multimedia-Play) | 本地音频、LRC、封面、TF 卡、文件管理和像素人物 | 多媒体成熟度值得参考，未确认整个项目的复用授权，先独立实现行为 |
 | [官方工程](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.16) 与 [Brookesia](https://github.com/espressif/esp-brookesia) | 原厂恢复、外设验证、多应用管理和重力球示例 | 用作硬件排障和交互参考，暂不引入第二套桌面框架 |
 | [文艺桌面](https://hub.waveshare.net/projects/WS-NHNAD5W5) | 四个朝向切换内容 | 参考交互，需自行验证冲突与防抖 |
@@ -22,7 +22,27 @@ ESP32 是芯片系列。经典 ESP32 常见 Xtensa LX6，S2/S3 用 Xtensa LX7，
 
 配网曾出现确认后没有直观反馈，用户随后已连通，根因没有实机日志证明。源码中 [UI 先关弹窗再调度](https://github.com/happydamon/eighthday-ai-companion/blob/v1.0.0/main/apps/app_ui.cc#L3991-L4024)，[状态不允许时仅记日志返回](https://github.com/happydamon/eighthday-ai-companion/blob/v1.0.0/main/boards/common/wifi_board.cc#L174-L228)。正常时用手机连接 Xiaozhi-XXXX，访问 http://192.168.4.1 选择 2.4 GHz。已有网络启动连接超时约 60 秒进入热点。不能据此认定所有失败都由状态机引起。
 
+## 决策 001 · 以小智 v2.6.0 为开发基线
+
+第一次选型偏重交付速度，星期八有现成应用和可运行的整机体验。第二次评估看维护成本、核心改动面、独立可测性、空间和长期同步。选定小智原版发布标签，保留协议、音频、配网、状态机、板级驱动与 MCP，产品层由本项目独立维护。代价是需重新实现计时、学习、天气等应用并搭建主机测试。
+
+| 同路径文件对比 | 星期八相对小智 v2.6.0 增加 / 删除行 |
+|---|---:|
+| main/application.cc | 430 / 32 |
+| main/audio/audio_service.cc | 144 / 60 |
+| main/boards/common/wifi_board.cc | 9 / 16 |
+| 2.16 板级 .cc | 197 / 89 |
+| main/mcp_server.cc | 76 / 6 |
+
+两份发布源码的 scripts/tests 目录 21 个已跟踪文件逐一相同。这批测试不能独立证明星期八新增应用正确。两版本未确认同一分叉点，差异可能包含上游演进。行数不能衡量可靠性，也未复现系统性不稳定。星期八的有界返回栈、惰性建页、语音工具和模拟器仍有参考价值。新应用至少提供一条成功与一条失败路径，改公共层需说明为何板级或应用层无法解决。
+
+[小智 v2.6.0 发布页](https://github.com/78/xiaozhi-esp32/releases/tag/v2.6.0)包含 2.16 专包。提交 `4de00aed740595a8713b01f8332b9b2cf30685bc`，仓库内 firmware 初始目录树 `7f4ea0996992fbedcadf6cbb904670ed5d1ccca5` 与该提交完全一致。上游更新按发布版本比较差异，单独提交导入变更，重新跑主机和目标板回归。上游自带的 .github 位于 firmware 内，不会自动启用其发布流程。
+
 ## 实测镜像
+
+原版 2.16 zip 的 SHA-256 为 `8f4325d982b02d182bca8fdd2035b56c2c46236d780978a0ba724b75f84fbf13`。合并包 11,374,509 B，主程序 2,818,128 B，余 1,310,640 B。资源包 2,985,901 B。相比星期八，同样的布局多出 1,081,984 B 程序余量。编译选项、语言和字体可能不同，不能把差值全归为应用代码。
+
+### 星期八对照
 
 [发布包](https://github.com/happydamon/eighthday-ai-companion/releases/tag/v1.0.0)对应提交 `8a9e622033963f2abccb149ad56119063668e6e9`。合并包 12,795,832 B，SHA-256 为 `a67577e97559acf04dfb0760b3bebd5c2ce830526828d274ef19c522c8015d1b`。按 0x8000 分区表和应用分段解析，校验了应用附加 SHA-256 和资源包校验和。
 
