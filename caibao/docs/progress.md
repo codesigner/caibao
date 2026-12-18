@@ -68,6 +68,10 @@ python3 caibao/tools/check_image.py build/merged-binary.bin
 
 [操作与验收](focus.md)涵盖可配置轮次、暂停与继续、长短休及结束。模拟器已接入操作页，设备已接入 MCP、到点通知及闲置关机保护。运行 `ctest --test-dir caibao/simulator/build --output-on-failure` 通过 pages 和 focus 两项测试。导航和换词主机回归通过。微雪 2.16 固件编译及镜像校验通过，应用 2,824,528 B，资源 5,376,384 B。镜像 SHA-256 为 `031c95c8f57d77c4e5a6e8b1d5ec1566c7946ccaa0f7b376a963404760aab7b0`。设备语音、到点唤屏和电池模式未实测，尚缺设备触摸页面及持久化统计。
 
+### 桌面与天气 · D1 部分实现
+
+[桌面使用说明](home.md)记录了城市设置、两天预报和离线行为。模拟器 pages、focus、weather 测试通过。使用上海查询真实服务，已查看今天和次日的实际渲染图。设备已编入桌面和天气 MCP 工具。应用 2,838,384 B，资源 5,376,384 B。镜像 SHA-256 为 `e4aa83252cb95c73cc4be0e2dd767221cef75c0d6c674dc1928e976050d8e51b`，分区与校验通过。尚缺下一闹钟显示，尚未刷机。
+
 ### 下一步
 
 1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。

@@ -7,6 +7,8 @@
 #include <string>
 #include "companion/navigation.h"
 #include "focus/timer.h"
+#include "home/view.h"
+#include "weather_client.h"
 
 using namespace companion;
 namespace {
@@ -21,6 +23,9 @@ RotationNavigation rotation;
 bool dirty = true;
 bool dragging = false;
 int start_x, start_y;
+caibao::WeatherClient client;
+bool tomorrow = false;
+time_t home_minute = -1;
 caibao::FocusTimer focus;
 caibao::FocusPlan plan;
 int64_t clock_ms = 0;
@@ -142,12 +147,21 @@ void render() {
     constexpr unsigned ink = 0x192f32;
     constexpr unsigned accents[] = {0x92e6bf, 0xffb293, 0xbdb1ff, 0xffd780, 0x9edaff};
     constexpr const char* titles[] = {"桌面", "番茄钟", "菜包", "汉字学习", "音乐"};
-    constexpr const char* details[] = {"晴天   26°C", "", "我在听", "树   木字旁", "森林之声"};
+    constexpr const char* details[] = {"", "", "我在听", "树   木字旁", "森林之声"};
     const auto i = static_cast<unsigned>(page);
     const auto accent = accents[i];
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(ink), 0);
-    if (page == Page::Focus) {
+    if (page == Page::Home) {
+        label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 22,
+              &lv_font_montserrat_20, accents[0]);
+        auto* root = lv_obj_create(lv_screen_active());
+        lv_obj_remove_style_all(root);
+        lv_obj_set_size(root, 480, 420);
+        lv_obj_set_pos(root, 0, 60);
+        lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+        caibao::DrawHome(root, chinese, client.weather, time(nullptr), tomorrow);
+    } else if (page == Page::Focus) {
         renderFocus();
     } else {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 30,
@@ -162,7 +176,7 @@ void render() {
             box(222, 226, 36, 16, 8, ink);
             box(221, 221, 38, 13, 6, accent);
         } else {
-            constexpr const char* values[] = {"08:30", "", "", "shù", "01:24"};
+            constexpr const char* values[] = {"", "", "", "shù", "01:24"};
             label(values[i], i == 3 ? 197 : 191, i == 3 ? chinese : &lv_font_montserrat_48, ink);
         }
         label(details[i], 330, chinese, 0xffffff);
@@ -175,6 +189,13 @@ void render() {
 }
 
 void update(int64_t now) {
+    if (client.Poll(now / 1000))
+        dirty = true;
+    const auto minute = time(nullptr) / 60;
+    if (page == Page::Home && home_minute != minute) {
+        home_minute = minute;
+        dirty = true;
+    }
     const int previous = secondsLeft();
     clock_ms = now + skip_ms;
     if (focus.Update(clock_ms)) {
@@ -229,6 +250,11 @@ void up(int x, int y) {
     if (pressed_page != page)
         return;
     bool tap = std::abs(dx) < 16 && std::abs(dy) < 16;
+    if (page == Page::Home && tap) {
+        tomorrow = !tomorrow;
+        dirty = true;
+        return;
+    }
     if (options) {
         if (dy > 72 && std::abs(dy) > std::abs(dx) * 1.5)
             options = false;
@@ -347,6 +373,14 @@ bool test() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    const bool snapshot = argc == 3 && std::string(argv[1]) == "--snapshot";
+    if (argc == 3 && (snapshot || std::string(argv[1]) == "--city")) {
+        if (!client.weather.Select(argv[2]) || curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+            return 1;
+    } else if (argc != 1 && !(argc == 2 && std::string(argv[1]) == "--test")) {
+        std::fprintf(stderr, "Usage: caibao [--city CITY | --snapshot CITY | --test]\n");
+        return 1;
+    }
     const bool testing = argc == 2 && std::string(argv[1]) == "--test";
     if (SDL_Init(SDL_INIT_VIDEO) != 0)
         return std::fprintf(stderr, "%s\n", SDL_GetError()), 1;
@@ -365,7 +399,19 @@ int main(int argc, char** argv) {
     if (!chinese)
         return std::fprintf(stderr, "Cannot load %s\n", CAIBAO_FONT), 1;
     bool ok = true;
-    if (testing)
+    if (snapshot) {
+        client.Poll(0);
+        client.task.wait();
+        client.Poll(1);
+        render();
+        std::printf("%s\n", client.weather.Report(0).c_str());
+        ok = client.weather.data.has_value() &&
+             SDL_SaveBMP(SDL_GetWindowSurface(window), "home.bmp") == 0;
+        down(240, 250);
+        up(240, 250);
+        render();
+        ok = ok && tomorrow && SDL_SaveBMP(SDL_GetWindowSurface(window), "tomorrow.bmp") == 0;
+    } else if (testing)
         ok = test();
     else {
         bool running = true;
@@ -407,5 +453,9 @@ int main(int argc, char** argv) {
     lv_deinit();
     SDL_DestroyWindow(window);
     SDL_Quit();
+    if (client.task.valid())
+        client.task.wait();
+    if (!client.weather.city.empty())
+        curl_global_cleanup();
     return ok ? 0 : 1;
 }

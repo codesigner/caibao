@@ -1,0 +1,178 @@
+#include "home/device.h"
+
+#include <esp_timer.h>
+#include <nvs.h>
+#include <atomic>
+#include <mutex>
+#include "application.h"
+#include "board.h"
+#include "home/view.h"
+#include "mcp_server.h"
+#include "settings.h"
+
+namespace caibao {
+namespace {
+Weather weather;
+std::atomic<uint32_t> show_until{0};
+std::mutex lock;
+unsigned revision = 1;
+int64_t Seconds() { return esp_timer_get_time() / 1000000; }
+
+std::string DownloadUrl(const std::string& url) {
+    auto* net = Board::GetInstance().GetNetwork();
+    if (!net)
+        return {};
+    auto http = net->CreateHttp(0);
+    if (!http)
+        return {};
+    http->SetTimeout(8000);
+    if (!http->Open("GET", url))
+        return {};
+    const auto status = http->GetStatusCode();
+    if (!status || *status != 200 || http->GetBodyLength() > kWeatherLimit)
+        return {};
+    std::string body;
+    char buf[512];
+    while (true) {
+        const auto count = http->Read(buf, sizeof(buf));
+        if (!count || *count < 0 || body.size() + *count > kWeatherLimit)
+            return {};
+        if (!*count)
+            return body;
+        body.append(buf, *count);
+    }
+}
+
+void Refresh(void*) {
+    {
+        std::string city;
+        {
+            std::lock_guard guard(lock);
+            city = weather.city;
+        }
+        auto reply = FetchForecast(city, DownloadUrl);
+        std::lock_guard guard(lock);
+        weather.Finish(Seconds(), std::move(reply));
+        ++revision;
+    }
+    vTaskDelete(nullptr);
+}
+
+// Called under lock. Only one network task may exist at a time.
+void Request() {
+    if (!weather.Begin(Seconds()))
+        return;
+    if (xTaskCreate(Refresh, "cb_weather", 8192, nullptr, 2, nullptr) != pdPASS) {
+        weather.Finish(Seconds(), {});
+        ++revision;
+    }
+}
+
+struct Desktop {
+    lv_obj_t* root;
+    unsigned rendered = 0;
+    time_t minute = -1;
+    bool tomorrow = false;
+    int64_t next_poll = 0;
+};
+
+void Tick(lv_timer_t* timer) {
+    auto& view = *static_cast<Desktop*>(lv_timer_get_user_data(timer));
+    if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle ||
+        Seconds() < show_until.load()) {
+        if (!lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN))
+            lv_obj_add_flag(view.root, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if (lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
+        view.rendered = 0;
+    }
+    auto now = time(nullptr);
+    Weather snapshot;
+    {
+        std::lock_guard guard(lock);
+        if (Seconds() >= view.next_poll) {
+            view.next_poll = Seconds() + 30;
+            Request();
+        }
+        if (view.minute == now / 60 && view.rendered == revision)
+            return;
+        view.rendered = revision;
+        view.minute = now / 60;
+        snapshot = weather;
+    }
+    lv_obj_clean(view.root);
+    DrawHome(view.root, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN), snapshot, now,
+             view.tomorrow);
+}
+}  // namespace
+
+void ShowSystemMessage(bool visible) { show_until.store(visible ? Seconds() + 8 : 0); }
+
+void AttachHome() {
+    static Desktop view{};
+    if (view.root)
+        return;
+    view.root = lv_obj_create(lv_screen_active());
+    lv_obj_remove_style_all(view.root);
+    lv_obj_set_size(view.root, 480, 420);
+    lv_obj_align(view.root, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_flag(view.root, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(view.root, LV_OBJ_FLAG_FLOATING);
+    lv_obj_remove_flag(view.root, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(
+        view.root,
+        [](lv_event_t*) {
+            view.tomorrow = !view.tomorrow;
+            view.rendered = 0;
+        },
+        LV_EVENT_CLICKED, nullptr);
+    lv_timer_create(Tick, 250, &view);
+}
+
+void RegisterWeatherTools(McpServer& server) {
+    {
+        std::lock_guard guard(lock);
+        weather.Select(Settings("caibao").GetString("city"));
+    }
+    server.AddTool("self.weather.set_city",
+                   "仅在用户要求设置或切换天气城市时调用。保存城市名，异步更新，稍后用 "
+                   "self.weather.get 查询。",
+                   PropertyList({Property("city", kPropertyTypeString)}),
+                   [](const PropertyList& p) -> ToolResult {
+                       auto city = p["city"].value<std::string>();
+                       if (!ValidCity(city))
+                           return std::unexpected("城市名无效");
+                       {
+                           std::lock_guard guard(lock);
+                           if (weather.busy)
+                               return std::unexpected("天气正在更新，请稍后重试");
+                           weather.busy = true;
+                       }
+                       nvs_handle_t handle;
+                       bool saved = false;
+                       if (nvs_open("caibao", NVS_READWRITE, &handle) == ESP_OK) {
+                           saved = nvs_set_str(handle, "city", city.c_str()) == ESP_OK &&
+                                   nvs_commit(handle) == ESP_OK;
+                           nvs_close(handle);
+                       }
+                       std::lock_guard guard(lock);
+                       weather.busy = false;
+                       if (!saved)
+                           return std::unexpected("无法保存天气城市");
+                       weather.Select(city);
+                       ++revision;
+                       Request();
+                       return "天气城市已设为" + city;
+                   });
+    server.AddTool("self.weather.get",
+                   "查询已设置城市的天气，day 为 0 今天、1 明天。过期时须告知数据日期。",
+                   PropertyList({Property("day", kPropertyTypeInteger, 0, 0, 1)}),
+                   [](const PropertyList& p) -> ToolResult {
+                       std::lock_guard guard(lock);
+                       Request();
+                       return weather.Report(p["day"].value<int>());
+                   });
+}
+}  // namespace caibao

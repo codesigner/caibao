@@ -6,6 +6,7 @@
 |---|---|
 | [docs/](docs/) | 产品需求、交互、架构、调研和验证记录 |
 | [companion/](companion/) | 与硬件无关的导航规则，供设备和模拟器共用 |
+| [home/](home/) | [共用桌面、天气服务和城市设置](docs/home.md) |
 | [focus/](focus/) | 番茄钟状态、设备定时与语音工具，见[操作说明](docs/focus.md) |
 | [audio/](audio/) | 唤醒词校验、MultiNet 命令替换、持久化和 MCP 工具 |
 | [simulator/](simulator/) | Linux 上的 LVGL + SDL2 预览和无显示器测试 |

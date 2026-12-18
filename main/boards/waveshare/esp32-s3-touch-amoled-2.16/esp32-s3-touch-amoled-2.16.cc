@@ -13,6 +13,9 @@
 #ifdef CAIBAO_FOCUS
 #include "focus/device.h"
 #endif
+#ifdef CAIBAO_DESKTOP
+#include "home/device.h"
+#endif
 #include "config.h"
 #include "power_save_timer.h"
 #include "axp2101.h"
@@ -118,6 +121,15 @@ public:
         // to ensure lvgl objects are created before accessing them
     }
 
+#ifdef CAIBAO_DESKTOP
+    void SetChatMessage(const char* role, const char* content) override {
+        if (role && strcmp(role, "system") == 0) {
+            caibao::ShowSystemMessage(content && *content);
+        }
+        SpiLcdDisplay::SetChatMessage(role, content);
+    }
+#endif
+
     virtual void SetupUI() override {
         // Call parent SetupUI() first to create all lvgl objects
         SpiLcdDisplay::SetupUI();
@@ -142,6 +154,9 @@ public:
         lv_obj_align(status_label_, LV_ALIGN_CENTER, kLabelOffset, 0);
         lv_obj_align(notification_label_, LV_ALIGN_CENTER, kLabelOffset, 0);
         lv_display_add_event_cb(display_, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+#ifdef CAIBAO_DESKTOP
+        caibao::AttachHome();
+#endif
     }
 };
 
@@ -333,6 +348,9 @@ private:
 #endif
 #ifdef CAIBAO_FOCUS
         caibao::RegisterFocusTools(mcp_server, *power_save_timer_);
+#endif
+#ifdef CAIBAO_DESKTOP
+        caibao::RegisterWeatherTools(mcp_server);
 #endif
         mcp_server.AddTool("self.system.reconfigure_wifi",
             "End this conversation and enter WiFi configuration mode.\n"
