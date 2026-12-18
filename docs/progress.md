@@ -11,6 +11,7 @@
 | 上游主机回归 | Linux，Python 3.10，GCC 13，cJSON 和 mbedTLS 开发库。206 个测试通过，无跳过。仅证明上游主机测试通过 |
 | 两份镜像 | 已核对 zip 或 bin 的 SHA-256、分区、主程序附加摘要和资源校验和。未刷入 |
 | 新导航原型 | [板级导航决策](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
+| PC 预览 | [LVGL + SDL2](../simulator/README.md) 已通过无显示器测试，五页均已渲染。桌面窗口交互、设备 UI 和实际应用功能仍待验证 |
 | 可换唤醒词 | [菜包配置](wake-word.md)已接入。主机模拟验证替换、重启恢复和失败回退，尚无实机识别率数据 |
 | 尚无证据 | 尚未连接目标板验证屏幕、耗电、音频、自建后端、音乐授权和实体打印 |
 
