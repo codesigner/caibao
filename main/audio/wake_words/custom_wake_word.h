@@ -36,6 +36,7 @@ public:
     bool GetWakeWordOpus(std::vector<uint8_t>& opus);
     const std::string& GetLastDetectedWakeWord() const { return last_detected_wake_word_; }
     std::vector<std::string> GetWakeWords() const override;
+    bool SetWakePhrase(const std::string& text, const std::string& pinyin);
 
 private:
     struct Command {
@@ -60,7 +61,8 @@ private:
     std::string last_detected_wake_word_;
     std::atomic<bool> running_ = false;
     std::vector<int16_t> input_buffer_;
-    std::mutex input_buffer_mutex_;
+    mutable std::mutex input_buffer_mutex_;
+    bool InstallCommands();
 
     TaskHandle_t wake_word_encode_task_ = nullptr;
     StaticTask_t* wake_word_encode_task_buffer_ = nullptr;

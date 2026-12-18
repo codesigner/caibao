@@ -37,6 +37,7 @@ public:
     bool IsVoiceProcessingEnabled() const override;
     bool IsAfeWakeWord() const override { return HasWakeWord(); }
     std::vector<std::string> GetWakeWords() const override;
+    bool SetWakePhrase(const std::string& text, const std::string& pinyin) override;
     size_t GetFeedSize() const override;
 
     void OnWakeWordDetected(std::function<void(const std::string& wake_word)> callback) override;

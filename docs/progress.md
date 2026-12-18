@@ -11,7 +11,8 @@
 | 上游主机回归 | Linux，Python 3.10，GCC 13，cJSON 和 mbedTLS 开发库。206 个测试通过，无跳过。仅证明上游主机测试通过 |
 | 两份镜像 | 已核对 zip 或 bin 的 SHA-256、分区、主程序附加摘要和资源校验和。未刷入 |
 | 新导航原型 | [板级导航决策](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
-| 尚无证据 | 没有本地已激活的 ESP-IDF 和已连接的目标板。尚未验证目标板构建、屏幕、耗电、音频、自建后端、音乐授权和实体打印 |
+| 可换唤醒词 | [菜包配置](wake-word.md)已接入。主机模拟验证替换、重启恢复和失败回退，尚无实机识别率数据 |
+| 尚无证据 | 尚未连接目标板验证屏幕、耗电、音频、自建后端、音乐授权和实体打印 |
 
 第一轮对照测试使用默认环境时缺少 python 命令和部分开发库，C++ 测试也有编译失败。配置 Python 3 别名、GCC 13、cJSON、mbedTLS、OpenSSL 后在原版上完整复测。不能据第一轮失败判定星期八有运行时故障。
 
@@ -21,6 +22,7 @@
 
 ```sh
 ./tests/navigation.sh
+python3 -B tests/test_wake.py
 (cd firmware && python3 -B -m unittest discover -s scripts/tests -v)
 (cd firmware && python3 scripts/build.py --list-boards | grep waveshare/esp32-s3-touch-amoled-2.16)
 ```
@@ -32,15 +34,14 @@ python3 tools/check_image.py /path/to/v2.6.0_waveshare-esp32-s3-touch-amoled-2.1
 python3 tools/check_image.py /path/to/merged-binary.bin
 ```
 
-## 下一步
+## 菜包构建与下一步
 
 1. 参照[上游工程说明](../firmware/AGENTS.md)固定 ESP-IDF 版本及组件，按[发行工作流](../firmware/.github/workflows/release.yml)使用 espressif/idf:release-v6.1 并记录实际镜像摘要。确认目标配置后在独立构建目录测量原版大小。构建脚本会改本地 sdkconfig 与 build，不能直接覆盖已有目标的配置。
 2. 在已激活目标 SDK 的终端执行以下命令。成功后记录 IDF 版本、目标、语言、唤醒词、app 和 assets 大小，并与发布包解释差异。
 
 ```sh
-cd firmware
 idf.py --version
-python3 scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name esp32-s3-touch-amoled-2.16
+./build.sh
 ```
 
 3. 在 [2.16 板级入口](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。

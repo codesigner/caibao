@@ -295,7 +295,7 @@ def _print_wake_word_list(wake_words: list[dict[str, object]]) -> None:
             f"{str(item['model']):<{model_width}}  "
             f"{str(item['phrase']):<{phrase_width}}  {targets}"
         )
-    print("\nSpecial values: nihaoxiaozhi, hiesp, disabled")
+    print("\nSpecial values: nihaoxiaozhi, hiesp, disabled, caibao (S3)")
 
 
 def _board_supports_wake_word(
@@ -348,6 +348,18 @@ def _wake_word_sdkconfig_options(
         "CONFIG_USE_AFE_WAKE_WORD=n",
         "CONFIG_USE_CUSTOM_WAKE_WORD=n",
     ]
+
+    if normalized == "caibao":
+        if target != "esp32s3":
+            raise ValueError("Caibao requires an ESP32-S3 with PSRAM")
+        symbols = ["CONFIG_USE_CUSTOM_WAKE_WORD", "CONFIG_SR_MN_CN_MULTINET7_QUANT"]
+        options.extend(f"{symbol}=y" for symbol in symbols)
+        options.extend([
+            'CONFIG_CUSTOM_WAKE_WORD="cai bao"',
+            'CONFIG_CUSTOM_WAKE_WORD_DISPLAY="菜包"',
+            "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=20",
+        ])
+        return normalized, options, symbols
 
     if normalized == "disabled":
         options.append("CONFIG_WAKE_WORD_DISABLED=y")

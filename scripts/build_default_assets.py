@@ -1031,6 +1031,8 @@ def main():
     # 3. Only package multinet models if USE_CUSTOM_WAKE_WORD=y
     if wake_word_config['use_custom_wake_word']:
         multinet_model_paths = get_multinet_model_paths(multinet_model_names, args.esp_sr_model_path)
+        if not multinet_model_paths or len(multinet_model_paths) != len(multinet_model_names):
+            parser.error("Custom wake word requires the selected ESP-SR MultiNet model files")
     elif multinet_model_names:
         print(f"  Note: Found multinet models {multinet_model_names} but USE_CUSTOM_WAKE_WORD is disabled, skipping")
     

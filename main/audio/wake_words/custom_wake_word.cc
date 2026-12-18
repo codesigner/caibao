@@ -1,7 +1,9 @@
 #include "custom_wake_word.h"
-#include "audio_service.h"
-#include "system_info.h"
 #include "assets.h"
+#include "audio_service.h"
+#include "settings.h"
+#include "system_info.h"
+#include "wake_phrase.h"
 
 #include <esp_log.h>
 #include <esp_mn_iface.h>
@@ -117,15 +119,36 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     }
 
     multinet_ = esp_mn_handle_from_name(mn_name_);
+    if (!multinet_) {
+        return false;
+    }
     multinet_model_data_ = multinet_->create(mn_name_, duration_);
+    if (!multinet_model_data_) {
+        return false;
+    }
     multinet_->set_det_threshold(multinet_model_data_, threshold_);
     input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
-    esp_mn_commands_clear();
-    for (int i = 0; i < commands_.size(); i++) {
-        esp_mn_commands_add(i + 1, commands_[i].command.c_str());
+    if (!InstallCommands()) {
+        ESP_LOGE(TAG, "Cannot install packaged MultiNet commands");
+        return false;
     }
-    esp_mn_commands_update();
-    
+    if (language_ == "cn" && commands_.size() == 1 && commands_.front().action == "wake") {
+        const auto saved = Settings("wake").GetString("phrase");
+        const auto split = saved.find('|');
+        if (split != std::string::npos &&
+            wake_phrase::Valid(saved.substr(0, split), saved.substr(split + 1))) {
+            auto original = commands_.front();
+            commands_.front() = {saved.substr(split + 1), saved.substr(0, split), "wake"};
+            if (!InstallCommands()) {
+                ESP_LOGW(TAG, "Saved wake phrase rejected, restoring packaged default");
+                commands_.front() = original;
+                if (!InstallCommands()) {
+                    return false;
+                }
+            }
+        }
+    }
+
     multinet_->print_active_speech_commands(multinet_model_data_);
 #if CONFIG_SEND_WAKE_WORD_DATA
     if (!wake_word_audio_cache_.Initialize(16000 * 2)) {
@@ -135,11 +158,63 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) 
     return true;
 }
 
+bool CustomWakeWord::InstallCommands() {
+    if (commands_.empty() || esp_mn_commands_clear() != ESP_OK) {
+        return false;
+    }
+    int id = 1;
+    for (const auto& command : commands_) {
+        if (esp_mn_commands_add(id++, command.command.c_str()) != ESP_OK) {
+            return false;
+        }
+    }
+    return esp_mn_commands_update() == nullptr;
+}
+
+bool CustomWakeWord::SetWakePhrase(const std::string& text, const std::string& pinyin) {
+    if (!wake_phrase::Valid(text, pinyin)) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(input_buffer_mutex_);
+    if (!multinet_model_data_ || language_ != "cn" || commands_.size() != 1 ||
+        commands_.front().action != "wake") {
+        return false;
+    }
+    auto& current = commands_.front();
+    if (current.text == text && current.command == pinyin) {
+        return true;
+    }
+    const auto old = current;
+    current = {pinyin, text, "wake"};
+    input_buffer_.clear();
+    multinet_->clean(multinet_model_data_);
+    if (InstallCommands()) {
+        // Keep label and pronunciation together across power loss.
+        nvs_handle_t handle;
+        if (nvs_open("wake", NVS_READWRITE, &handle) == ESP_OK) {
+            const bool saved =
+                nvs_set_str(handle, "phrase", (text + "|" + pinyin).c_str()) == ESP_OK &&
+                nvs_commit(handle) == ESP_OK;
+            nvs_close(handle);
+            if (saved) {
+                return true;
+            }
+        }
+    }
+    current = old;
+    if (!InstallCommands()) {
+        ESP_LOGE(TAG, "Cannot restore previous wake phrase");
+        running_ = false;
+    }
+    return false;
+}
+
 void CustomWakeWord::OnWakeWordDetected(std::function<void(const std::string& wake_word)> callback) {
     wake_word_detected_callback_ = callback;
 }
 
 std::vector<std::string> CustomWakeWord::GetWakeWords() const {
+    std::lock_guard<std::mutex> lock(input_buffer_mutex_);
     std::vector<std::string> words;
     if (multinet_model_data_ == nullptr) {
         return words;
@@ -204,7 +279,11 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
             for (int i = 0; i < mn_result->num && running_; i++) {
                 ESP_LOGI(TAG, "Custom wake word detected: command_id=%d, string=%s, prob=%f", 
                         mn_result->command_id[i], mn_result->string, mn_result->prob[i]);
-                auto& command = commands_[mn_result->command_id[i] - 1];
+                const int id = mn_result->command_id[i];
+                if (id < 1 || static_cast<size_t>(id) > commands_.size()) {
+                    continue;
+                }
+                auto& command = commands_[id - 1];
                 if (command.action == "wake") {
                     last_detected_wake_word_ = command.text;
                     running_ = false;
