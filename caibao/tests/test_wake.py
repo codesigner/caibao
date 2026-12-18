@@ -6,8 +6,8 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-WORDS = ROOT / "main/audio/wake_words"
+ROOT = Path(__file__).resolve().parents[2]
+WORDS = ROOT / "caibao/audio"
 sys.path.insert(0, str(ROOT / "scripts"))
 import build
 import build_default_assets as assets
@@ -32,18 +32,17 @@ class WakeTests(unittest.TestCase):
 
     def test_update(self):
         # Compile the same methods that run on the device, with host fakes for ESP-SR and NVS.
-        source = (WORDS / "custom_wake_word.cc").read_text()
-        methods = source[source.index("bool CustomWakeWord::InstallCommands()"):
-                         source.index("void CustomWakeWord::OnWakeWordDetected")]
-        restore = source[source.index('    if (language_ == "cn"'):
-                         source.index("    multinet_->print_active_speech_commands")]
-        program = (ROOT / "tests/wake_host.cc.in").read_text()
-        program = program.replace("// METHODS", methods).replace("// RESTORE", restore)
         with tempfile.TemporaryDirectory() as folder:
-            exe = Path(folder) / "wake"
+            stubs = Path(folder)
+            (stubs / "wake_words").mkdir()
+            for header in ("wake_words/custom_wake_word.h", "settings.h", "esp_log.h",
+                           "esp_mn_speech_commands.h", "nvs.h"):
+                (stubs / header).touch()
+            exe = stubs / "wake"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra",
-                            "-Werror", "-I", str(WORDS), "-x", "c++", "-", "-o", str(exe)],
-                           input=program, text=True, check=True)
+                            "-Werror", "-I", str(stubs), "-I", str(WORDS),
+                            str(Path(__file__).with_name("wake_host.cc")), "-o", str(exe)],
+                           check=True)
             subprocess.run([str(exe)], check=True)
 
 

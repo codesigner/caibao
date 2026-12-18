@@ -318,7 +318,11 @@ void AfeAudioEngine::EnableDeviceAec(bool enable) {
 bool AfeAudioEngine::HasWakeWord() const { return wake_detector_ != WakeDetector::kNone; }
 
 bool AfeAudioEngine::SetWakePhrase(const std::string& text, const std::string& pinyin) {
+#ifdef CAIBAO_WAKE_SETTINGS
     return custom_wake_word_ && custom_wake_word_->SetWakePhrase(text, pinyin);
+#else
+    return false;
+#endif
 }
 
 std::vector<std::string> AfeAudioEngine::GetWakeWords() const {

@@ -10,7 +10,7 @@
 | 目标板 | 构建脚本列出 waveshare/esp32-s3-touch-amoled-2.16。不要选择同尺寸的 C6 |
 | 上游主机回归 | Linux，Python 3.10，GCC 13，cJSON 和 mbedTLS 开发库。206 个测试通过，无跳过。仅证明上游主机测试通过 |
 | 两份镜像 | 已核对 zip 或 bin 的 SHA-256、分区、主程序附加摘要和资源校验和。未刷入 |
-| 新导航原型 | [板级导航决策](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
+| 新导航原型 | [板级导航决策](../companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
 | PC 预览 | [LVGL + SDL2](../simulator/README.md) 已通过无显示器测试，五页均已渲染。桌面窗口交互、设备 UI 和实际应用功能仍待验证 |
 | 可换唤醒词 | [菜包配置](wake-word.md)已接入。主机模拟验证替换、重启恢复和失败回退，尚无实机识别率数据 |
 | 尚无证据 | 尚未连接目标板验证屏幕、耗电、音频、自建后端、音乐授权和实体打印 |
@@ -22,8 +22,8 @@
 主机需提供 python3 和指向 Python 3 的 python、支持 C++23 的 c++、pkg-config、OpenSSL、cJSON 和 mbedTLS 开发文件。导航测试独立，仅需 C++17。上游工作流位于 .github/workflows，未验证 fork 的自动构建。
 
 ```sh
-./tests/navigation.sh
-python3 -B tests/test_wake.py
+./caibao/tests/navigation.sh
+python3 -B caibao/tests/test_wake.py
 (python3 -B -m unittest discover -s scripts/tests -v)
 (python3 scripts/build.py --list-boards | grep waveshare/esp32-s3-touch-amoled-2.16)
 ```
@@ -31,8 +31,8 @@ python3 -B tests/test_wake.py
 使用 [2.16 官方包](https://github.com/78/xiaozhi-esp32/releases/download/v2.6.0/v2.6.0_waveshare-esp32-s3-touch-amoled-2.16.zip)与[星期八完整镜像](https://github.com/happydamon/eighthday-ai-companion/releases/download/v1.0.0/merged-binary.bin)各运行一次。工具仅检查当前布局及内容完整性，不验证发布者身份，也不写入设备。
 
 ```sh
-python3 tools/check_image.py /path/to/v2.6.0_waveshare-esp32-s3-touch-amoled-2.16.zip
-python3 tools/check_image.py /path/to/merged-binary.bin
+python3 caibao/tools/check_image.py /path/to/v2.6.0_waveshare-esp32-s3-touch-amoled-2.16.zip
+python3 caibao/tools/check_image.py /path/to/merged-binary.bin
 ```
 
 ## 菜包构建与下一步
@@ -44,7 +44,7 @@ python3 tools/check_image.py /path/to/merged-binary.bin
 ```sh
 idf.py --version
 ./build.sh
-python3 tools/check_image.py build/merged-binary.bin
+python3 caibao/tools/check_image.py build/merged-binary.bin
 ```
 
 | 16 MiB 布局 | 本次占用 | 分区剩余 |
@@ -58,8 +58,14 @@ python3 tools/check_image.py build/merged-binary.bin
 
 [菜包](https://github.com/codesigner/caibao) 以小智 v2.6.0 为共同祖先，保留上游提交历史。固件源码和构建入口都在仓库根目录。迁移后的 `d3f6ecfe` 通过 206 项上游测试、导航和换词主机测试、模拟器无显示器测试及微雪 2.16 编译。合并镜像 SHA-256 为 `66e4528537e4d24c97eb55ce42a9aa6465ef43cb8aa8e866e4c4b792e1ef3980`。镜像校验通过，应用与资源占用和上表一致，尚未刷机。
 
+### 菜包目录拆分
+
+产品文档、调研、导航、换词逻辑、模拟器、测试和工具已归入 [caibao/](../README.md)。上游 docs 目录与 v2.6.0 一致。根目录保留 `./build.sh`。重新验证了 206 项上游测试、导航测试、2 项换词测试和 SDL 无显示器测试。换词测试直接编译拆出的实现，不再按源码行截取函数。
+
+微雪 S3 2.16 编译和镜像校验通过，应用占 2,820,832 B，资源占 5,376,384 B。镜像 SHA-256 为 `343b7fa8fd07bd8ad641e6be810f29fb6aec58164446d7e4c7c4dee13994cee6`。已检查固件包含换词工具和重启恢复代码。未刷机，未构建其他板型。
+
 ### 下一步
 
 1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。
-2. 在 [2.16 板级入口](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
+2. 在 [2.16 板级入口](../../main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
 3. 对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再接单模型和本地工具。

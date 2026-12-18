@@ -84,12 +84,12 @@ flowchart LR
 
 | 入口 | 阅读重点 | 产品层接入规则 |
 |---|---|---|
-| [app_main](../main/main.cc) | 初始化 NVS，调用 Application::Initialize 和 Run | NVS 异常恢复可能清空配置，验证迁移前先备份 |
-| [Application](../main/application.cc) 与[设备状态机](../main/device_state_machine.cc) | 初始化、事件循环、InitializeProtocol、OnIncomingAudio、OnIncomingJson | 页面状态与语音会话状态分开，避免滑动页面造成断连 |
-| [板型配置](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/config.json)和[具体板类](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc) | InitializeTouch 将 CST9217 注册到 LVGL。InitializeTools 是设备工具入口 | 复用已注册触摸设备，不再初始化第二套触控驱动 |
-| [AXP2101](../main/boards/common/axp2101.cc) | IsCharging / IsDischarging 取电池电流方向 | 不能用“没充电”推导“没插线”。需验证 VBUS 寄存器、满电和不装电池三种情况 |
-| [Display](../main/display/display.h) | SetEmotion、SetChatMessage、ShowNotification | 适配为表情、短字幕和通知。只在 LVGL 任务改变控件 |
-| [AudioService](../main/audio/audio_service.cc) 与[协议目录](../main/protocols) | 区分上行编码队列、下行播放和 JSON 控制事件 | 先验证唤醒、打断、重连和回声，再增加播放器。音频回调不读卡、不做网络请求 |
-| [MCP Server](../main/mcp_server.cc) 与[OTA](../main/ota.cc) | 工具注册、执行、服务配置与更新 | 首先加一个只读状态工具，再做有副作用的设置操作。验证自建地址不会被更新配置意外替换 |
+| [app_main](../../main/main.cc) | 初始化 NVS，调用 Application::Initialize 和 Run | NVS 异常恢复可能清空配置，验证迁移前先备份 |
+| [Application](../../main/application.cc) 与[设备状态机](../../main/device_state_machine.cc) | 初始化、事件循环、InitializeProtocol、OnIncomingAudio、OnIncomingJson | 页面状态与语音会话状态分开，避免滑动页面造成断连 |
+| [板型配置](../../main/boards/waveshare/esp32-s3-touch-amoled-2.16/config.json)和[具体板类](../../main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc) | InitializeTouch 将 CST9217 注册到 LVGL。InitializeTools 是设备工具入口 | 复用已注册触摸设备，不再初始化第二套触控驱动 |
+| [AXP2101](../../main/boards/common/axp2101.cc) | IsCharging / IsDischarging 取电池电流方向 | 不能用“没充电”推导“没插线”。需验证 VBUS 寄存器、满电和不装电池三种情况 |
+| [Display](../../main/display/display.h) | SetEmotion、SetChatMessage、ShowNotification | 适配为表情、短字幕和通知。只在 LVGL 任务改变控件 |
+| [AudioService](../../main/audio/audio_service.cc) 与[协议目录](../../main/protocols) | 区分上行编码队列、下行播放和 JSON 控制事件 | 先验证唤醒、打断、重连和回声，再增加播放器。音频回调不读卡、不做网络请求 |
+| [MCP Server](../../main/mcp_server.cc) 与[OTA](../../main/ota.cc) | 工具注册、执行、服务配置与更新 | 首先加一个只读状态工具，再做有副作用的设置操作。验证自建地址不会被更新配置意外替换 |
 
 首轮以专注页为纵向样例。时间源可注入，动作处理不依赖 LVGL 和网络。用主机时钟测试暂停、恢复和最后一轮，再连接触控和语音。设备服务正常运行时才反馈“已开始”。加入新页面前先测第一次进入、离开和第 100 次重进的空闲内存。

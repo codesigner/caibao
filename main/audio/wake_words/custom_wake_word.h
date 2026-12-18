@@ -63,6 +63,7 @@ private:
     std::vector<int16_t> input_buffer_;
     mutable std::mutex input_buffer_mutex_;
     bool InstallCommands();
+    bool RestoreWakePhrase();
 
     TaskHandle_t wake_word_encode_task_ = nullptr;
     StaticTask_t* wake_word_encode_task_buffer_ = nullptr;

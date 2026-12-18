@@ -52,17 +52,14 @@ struct CustomWakeWord {
     void clean(int) {}
     bool InstallCommands();
     bool SetWakePhrase(const std::string&, const std::string&);
-    bool Start() {
-        if (!InstallCommands())
-            return false;
-        // RESTORE
-        return true;
-    }
+    bool RestoreWakePhrase();
 };
-// METHODS
+
+#include "wake_settings.cc"
+
 int main() {
     CustomWakeWord device;
-    assert(device.Start() && active == "cai bao");
+    assert(device.RestoreWakePhrase() && active == "cai bao");
     for (auto bad : {"", "cai", "cai bao ", "cai  bao", "Cai Bao", "cai4 bao1", "cai|bao",
                      "bad bad", "wrong wrong"}) {
         assert(!device.SetWakePhrase("菜包", bad));
@@ -74,7 +71,7 @@ int main() {
     assert(device.SetWakePhrase("小布丁", "xiao bu ding"));
     assert(active == "xiao bu ding" && saved == "小布丁|xiao bu ding");
     CustomWakeWord reboot;
-    assert(reboot.Start() && active == "xiao bu ding");
+    assert(reboot.RestoreWakePhrase() && active == "xiao bu ding");
     fail_save = true;
     assert(!reboot.SetWakePhrase("菜包", "cai bao"));
     assert(active == "xiao bu ding" && reboot.commands_.front().text == "小布丁");
@@ -84,6 +81,6 @@ int main() {
     for (auto bad : {"corrupt", "菜包|", "错词|bad bad"}) {
         saved = bad;
         CustomWakeWord restart;
-        assert(restart.Start() && active == "cai bao");
+        assert(restart.RestoreWakePhrase() && active == "cai bao");
     }
 }
