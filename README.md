@@ -21,6 +21,7 @@
 | 番茄钟使用和测试 | [本地计时与语音控制](caibao/docs/focus.md) |
 | 不刷机预览五页导航 | [Linux PC 模拟器](caibao/simulator/README.md) |
 | 首次试机和原机备份核对 | [离线检查与实机验收](caibao/docs/first-boot.md) |
+| 自建后端与语音联调 | [caibao-server](https://github.com/codesigner/caibao-server/blob/main/caibao/README.md) |
 | 当前进度、启动步骤、下一项工作 | [开发记录](caibao/docs/progress.md) |
 
 每次交付在进度记录补上版本、验证命令、结果和未验证项。修改交互时同步改规范和可复现用例，改变板型、分区或外部依赖时补充决策依据。

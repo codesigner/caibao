@@ -106,8 +106,14 @@ python3 caibao/tools/check_image.py build/merged-binary.bin
 
 [离线工具](first-boot.md)已检查本地合并镜像。测试用镜像副本模拟两份完整读回，覆盖损坏的芯片标识、引导程序、分区表、应用、资源，以及同文件、短文件和内容不一致的备份。尚无原机备份或恢复实测。
 
+### 自建服务端 · M2 主机联调
+
+[服务端 2fde0426](https://github.com/codesigner/caibao-server/tree/2fde0426/caibao) 配合固件 15dacbd0，已在 Linux 上通过两组联调测试及 43 项上游工具测试。模拟设备通过 OTA 获取 WebSocket 配置，上传 Opus 测试音。服务端使用本机模拟的转写、流式模型与合成接口，调用由本仓库 FocusTimer 驱动的设备适配器。确认 25 分钟专注状态返回后，下行音频解码成功。另测了重复启动、分页发现、暂停、继续、查询和停止。运行方式见[后端说明](https://github.com/codesigner/caibao-server/blob/main/caibao/README.md)。
+
+本轮未改设备默认 OTA 地址，未连接真实模型或开发板。下一步先验证真实语音质量、打断、重连及超时后的状态查询。
+
 ### 下一步
 
 1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。
 2. 在现有桌面路由接入其余应用，验证 LVGL 横滑、覆盖层、触点归属和真实 VBUS/QMI8658。
-3. 对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再接单模型和本地工具。
+3. 对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再用选定的模型服务验证设备工具调用。
