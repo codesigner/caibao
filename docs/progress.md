@@ -34,7 +34,7 @@ python3 tools/check_image.py /path/to/merged-binary.bin
 
 ## 下一步
 
-1. 参照[上游工程说明](../firmware/AGENTS.md)固定 ESP-IDF 版本及组件，优先复现发行版构建环境。确认目标配置后在独立构建目录测量原版大小。构建脚本会改本地 sdkconfig 与 build，不能直接覆盖已有目标的配置。
+1. 参照[上游工程说明](../firmware/AGENTS.md)固定 ESP-IDF 版本及组件，按[发行工作流](../firmware/.github/workflows/release.yml)使用 espressif/idf:release-v6.1 并记录实际镜像摘要。确认目标配置后在独立构建目录测量原版大小。构建脚本会改本地 sdkconfig 与 build，不能直接覆盖已有目标的配置。
 2. 在已激活目标 SDK 的终端执行以下命令。成功后记录 IDF 版本、目标、语言、唤醒词、app 和 assets 大小，并与发布包解释差异。
 
 ```sh

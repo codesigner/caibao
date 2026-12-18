@@ -77,3 +77,19 @@ flowchart LR
 迁移前先备份原机 Flash 和设置并安全保存，准备同板型原版恢复镜像，核对引导、分区、资源生成和烧录偏移。新旧布局分发标识必须隔离，换分区不能简单推送普通应用 OTA。首次迁移用 USB 全量包，先在测试设备验证。旧槽与新资源须兼容或同步恢复。验证升级失败、断电、首次启动健康检查和回滚。没有演练前不覆盖家庭在用设备。
 
 发布交付包括源码提交、SDK 与组件版本、板型、分区表、镜像 SHA-256、升级路径、资源许可和已知问题。所有服务配置模板只含占位值。
+
+## 小智 v2.6.0 代码导读与首轮修改点
+
+沿一条真实调用链阅读，便于定位问题。路径指向随仓库固定的源码。
+
+| 入口 | 阅读重点 | 产品层接入规则 |
+|---|---|---|
+| [app_main](../firmware/main/main.cc) | 初始化 NVS，调用 Application::Initialize 和 Run | NVS 异常恢复可能清空配置，验证迁移前先备份 |
+| [Application](../firmware/main/application.cc) 与[设备状态机](../firmware/main/device_state_machine.cc) | 初始化、事件循环、InitializeProtocol、OnIncomingAudio、OnIncomingJson | 页面状态与语音会话状态分开，避免滑动页面造成断连 |
+| [板型配置](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/config.json)和[具体板类](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc) | InitializeTouch 将 CST9217 注册到 LVGL。InitializeTools 是设备工具入口 | 复用已注册触摸设备，不再初始化第二套触控驱动 |
+| [AXP2101](../firmware/main/boards/common/axp2101.cc) | IsCharging / IsDischarging 取电池电流方向 | 不能用“没充电”推导“没插线”。需验证 VBUS 寄存器、满电和不装电池三种情况 |
+| [Display](../firmware/main/display/display.h) | SetEmotion、SetChatMessage、ShowNotification | 适配为表情、短字幕和通知。只在 LVGL 任务改变控件 |
+| [AudioService](../firmware/main/audio/audio_service.cc) 与[协议目录](../firmware/main/protocols) | 区分上行编码队列、下行播放和 JSON 控制事件 | 先验证唤醒、打断、重连和回声，再增加播放器。音频回调不读卡、不做网络请求 |
+| [MCP Server](../firmware/main/mcp_server.cc) 与[OTA](../firmware/main/ota.cc) | 工具注册、执行、服务配置与更新 | 首先加一个只读状态工具，再做有副作用的设置操作。验证自建地址不会被更新配置意外替换 |
+
+首轮以专注页为纵向样例。时间源可注入，动作处理不依赖 LVGL 和网络。用主机时钟测试暂停、恢复和最后一轮，再连接触控和语音。设备服务正常运行时才反馈“已开始”。加入新页面前先测第一次进入、离开和第 100 次重进的空闲内存。
