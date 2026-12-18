@@ -529,14 +529,22 @@ void Application::CheckNewVersion() {
         retry_count = 0;
         retry_delay = 10;  // Reset retry delay
 
+#ifdef CAIBAO_DESKTOP
+        // The upstream OTA service also provisions sessions, but distributes stock firmware.
+        if (ota_->HasNewVersion()) {
+            ESP_LOGW(TAG, "Caibao skipped automatic firmware update to %s",
+                     ota_->GetFirmwareVersion().c_str());
+        }
+#else
         if (ota_->HasNewVersion()) {
             if (UpgradeFirmware(ota_->GetFirmwareUrl(), ota_->GetFirmwareVersion())) {
                 return;  // This line will never be reached after reboot
             }
             // If upgrade failed, continue to normal operation
         }
+#endif
 
-        // No new version, mark the current version as valid
+        // Mark the current version as valid
         ota_->MarkCurrentVersionValid();
         if (!ota_->HasActivationCode() && !ota_->HasActivationChallenge()) {
             // Exit the loop if done checking new version

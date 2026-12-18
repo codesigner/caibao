@@ -22,6 +22,7 @@
 
 - [根目录构建入口](../build.sh)选定板型、语言和唤醒配置。[构建脚本](../scripts/build.py)处理菜包选项，[资源打包](../scripts/build_default_assets.py)检查所需模型。
 - [主组件](../main/CMakeLists.txt)仅在微雪 S3 2.16 选用自定义唤醒时加载 [firmware.cmake](firmware.cmake)。新增的菜包源文件在这里登记。板级入口注册工具，并在专注会话期间拦截闲置自动关机。
+- [启动版本检查](../main/application.cc)保留小智激活流程，仅菜包构建跳过自动安装原版固件。
 - 通用音频接口负责传递换词请求，识别引擎保留输入锁和命令表的所有权。[换词实现](audio/wake_settings.cc)使用同一把锁完成切换、保存及失败回退。其他板型不加载菜包的 NVS 设置与 MCP 工具。
 
 同步上游时，从仓库根目录执行 `git diff v2.6.0 -- main scripts` 检查接入点，执行 `git diff v2.6.0 -- docs` 检查上游文档是否被改动。升级基线后使用对应版本标签。
