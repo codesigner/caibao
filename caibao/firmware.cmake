@@ -3,6 +3,7 @@ list(APPEND SOURCES "${CMAKE_CURRENT_LIST_DIR}/alarm/book.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/alarm/device.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/audio/wake_settings.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/focus/device.cc"
+                    "${CMAKE_CURRENT_LIST_DIR}/focus/panel.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/home/weather.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/home/view.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/home/device.cc")

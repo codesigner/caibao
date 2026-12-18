@@ -7,7 +7,7 @@
 #include <string>
 #include "alarm/book.h"
 #include "companion/navigation.h"
-#include "focus/timer.h"
+#include "focus/panel.h"
 #include "home/view.h"
 #include "weather_client.h"
 
@@ -32,11 +32,12 @@ caibao::WeatherClient client;
 bool tomorrow = false;
 time_t home_minute = -1;
 caibao::FocusTimer focus;
-caibao::FocusPlan plan;
+caibao::FocusPanel panel;
+auto& plan = panel.plan;
 int64_t clock_ms = 0;
 int64_t skip_ms = 0;
-bool options = false;
-bool confirm_stop = false;
+auto& options = panel.options;
+auto& confirm_stop = panel.confirm_stop;
 Page pressed_page = Page::Home;
 using Phase = caibao::FocusTimer::Phase;
 
@@ -85,69 +86,6 @@ void label(const char* text, int y, const lv_font_t* font, unsigned color, int o
     lv_obj_align(obj, LV_ALIGN_TOP_MID, offset, y);
 }
 
-void renderFocus() {
-    constexpr unsigned mint = 0x92e6bf, coral = 0xffb293, white = 0xf8fcf8;
-    const bool work = focus.phase() == Phase::Work || focus.phase() == Phase::Idle;
-    const unsigned accent = work ? coral : mint;
-    const bool done = focus.phase() == Phase::Done;
-    char text[96];
-    if (options) {
-        label("番茄钟设置", 34, chinese, white);
-        if (focus.active()) {
-            label(confirm_stop ? "确认结束本次专注？" : "计时中，结束后可调整", 132, chinese,
-                  white);
-            box(55, 207, 370, 94, 45, coral);
-            label(confirm_stop ? "确认结束" : "结束计时", 231, chinese, 0x192f32);
-        } else {
-            for (int row = 0; row < 2; row++) {
-                const int y = 106 + row * 115;
-                box(24, y, 432, 96, 36, 0x29484b);
-                label("−", y + 25, chinese, white, -150);
-                label("+", y + 25, chinese, white, 150);
-                snprintf(text, sizeof(text), row == 0 ? "%d 分钟" : "%d 轮",
-                         row == 0 ? plan.minutes : plan.rounds);
-                label(text, y + 25, chinese, accent);
-            }
-        }
-        box(55, 353, 370, 90, 44, mint);
-        label("返回", 375, chinese, 0x192f32);
-        return;
-    }
-    const char* title = done                                 ? "本次完成"
-                        : work                               ? "专注"
-                        : focus.phase() == Phase::ShortBreak ? "短休"
-                                                             : "长休";
-    int round = focus.completed() + (work ? 1 : 0);
-    snprintf(text, sizeof(text), "%s   %d / %d", title, round, plan.rounds);
-    label(text, 30, chinese, white);
-    auto* arc = lv_arc_create(lv_screen_active());
-    lv_obj_remove_style_all(arc);
-    lv_obj_set_size(arc, 274, 274);
-    lv_obj_set_pos(arc, 103, 96);
-    lv_arc_set_bg_angles(arc, 0, 360);
-    lv_arc_set_rotation(arc, 270);
-    lv_arc_set_range(arc, 0, 1000);
-    lv_arc_set_value(arc,
-                     done || !focus.active()
-                         ? 1000
-                         : static_cast<int>(1000LL * focus.Remaining(clock_ms) / focus.Duration()));
-    for (auto part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
-        lv_obj_set_style_arc_width(arc, 12, part);
-        lv_obj_set_style_arc_color(arc, lv_color_hex(part == LV_PART_MAIN ? 0x345053 : accent),
-                                   part);
-        lv_obj_set_style_arc_rounded(arc, true, part);
-    }
-    const int seconds = secondsLeft();
-    snprintf(text, sizeof(text), "%02d:%02d", seconds / 60, seconds % 60);
-    label(text, 179, &lv_font_montserrat_48, white);
-    label(done              ? "再来一次"
-          : !focus.active() ? "开始"
-          : focus.paused()  ? "继续"
-                            : "暂停",
-          246, chinese, accent);
-    label(focus.active() ? "上滑结束计时" : "上滑设置", 384, chinese, 0xbdd2cf);
-}
-
 void render() {
     constexpr unsigned ink = 0x192f32;
     constexpr unsigned accents[] = {0x92e6bf, 0xffb293, 0xbdb1ff, 0xffd780, 0x9edaff};
@@ -157,7 +95,7 @@ void render() {
     const auto accent = accents[i];
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(ink), 0);
-    if (page == Page::Home || ringing) {
+    if (page == Page::Home || page == Page::Focus || ringing) {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 22,
               &lv_font_montserrat_20, accents[0]);
         auto* root = lv_obj_create(lv_screen_active());
@@ -167,10 +105,11 @@ void render() {
         lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
         if (ringing)
             caibao::DrawRing(root, chinese);
+        else if (page == Page::Focus)
+            panel.Build(root, chinese, focus, clock_ms);
         else
             caibao::DrawHome(root, chinese, client.weather, wallTime(), tomorrow, alarms.Next());
-    } else if (page == Page::Focus) {
-        renderFocus();
+
     } else {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 30,
               &lv_font_montserrat_20, accent);
@@ -292,37 +231,17 @@ void up(int x, int y) {
         dirty = true;
         return;
     }
-    if (options) {
-        if (dy > 72 && std::abs(dy) > std::abs(dx) * 1.5)
-            options = false;
-        if (tap && x >= 55 && x <= 425 && y >= 353 && y <= 443)
-            options = false;
-        else if (tap && focus.active() && x >= 55 && x <= 425 && y >= 207 && y <= 301) {
-            if (confirm_stop) {
-                focus.Stop();
-                options = false;
-            } else
-                confirm_stop = true;
-        } else if (tap && !focus.active() && x >= 24 && x <= 456 && std::abs(x - 240) > 80) {
-            int delta = x < 240 ? -1 : 1;
-            if (y >= 106 && y <= 202)
-                plan.minutes = std::clamp(plan.minutes + delta, 1, 90);
-            if (y >= 221 && y <= 317)
-                plan.rounds = std::clamp(plan.rounds + delta, 1, 12);
-            if (focus.phase() == Phase::Done)
-                focus.Stop();
-        }
+    if (page == Page::Focus) {
+        const bool was_options = options;
+        auto action = panel.Release(focus, start_x, start_y, x, y);
+        if (action == caibao::FocusAction::Stop)
+            focus.Stop();
+        else if (action != caibao::FocusAction::None)
+            toggleFocus();
         dirty = true;
-        return;
+        if (was_options || options)
+            return;
     }
-    if (page == Page::Focus && start_y >= 380 && dy <= -72 && -dy > 1.5 * std::abs(dx)) {
-        options = true;
-        confirm_stop = false;
-        dirty = true;
-        return;
-    }
-    if (page == Page::Focus && tap && x >= 103 && x <= 377 && y >= 96 && y <= 370)
-        toggleFocus();
     if (std::abs(dx) >= 72 && 2 * std::abs(dx) > 3 * std::abs(dy)) {
         page = Adjacent(page, dx < 0 ? Swipe::Left : Swipe::Right);
         dirty = true;
@@ -431,7 +350,22 @@ bool test() {
     key(SDLK_t, 122003);
     down(240, 360);
     up(240, 360);
-    return !ringing && !alarms.Next();
+    if (ringing || alarms.Next())
+        return false;
+    std::array<unsigned, 5> counts{};
+    for (unsigned visit = 0; visit < 100; visit++) {
+        render();
+        const auto i = static_cast<unsigned>(page);
+        const auto count = lv_obj_get_child_count(lv_screen_active());
+        if (visit >= 5 && counts[i] != count)
+            return false;
+        counts[i] = count;
+        if (page == Page::Focus)
+            panel.Refresh(focus, clock_ms);
+        down(370, 230);
+        up(105, 230);
+    }
+    return page == Page::Home;
 }
 }  // namespace
 

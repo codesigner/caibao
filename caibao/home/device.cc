@@ -1,5 +1,8 @@
 #include "home/device.h"
+#include <cstdlib>
 #include "alarm/device.h"
+#include "companion/navigation.h"
+#include "focus/device.h"
 
 #include <esp_timer.h>
 #include <nvs.h>
@@ -78,6 +81,12 @@ struct Desktop {
     uint32_t ring = 0;
     uint32_t pressed_ring = 0;
     uint32_t next_alarm = 0;
+    companion::Page page = companion::Page::Home;
+    FocusPanel panel;
+    FocusSnapshot focus;
+    bool pressed = false;
+    lv_point_t start{};
+    bool rebuild = true;
 };
 
 void Tick(lv_timer_t* timer) {
@@ -86,6 +95,9 @@ void Tick(lv_timer_t* timer) {
     if (token) {
         if (view.ring != token) {
             view.ring = token;
+            view.pressed = false;
+            view.panel.CloseOptions();
+            view.rebuild = true;
             lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
             lv_obj_clean(view.root);
             DrawRing(view.root, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
@@ -103,6 +115,9 @@ void Tick(lv_timer_t* timer) {
     }
     if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle ||
         Seconds() < show_until.load()) {
+        view.pressed = false;
+        view.panel.CloseOptions();
+        view.rebuild = true;
         if (!lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN))
             lv_obj_add_flag(view.root, LV_OBJ_FLAG_HIDDEN);
         return;
@@ -110,6 +125,27 @@ void Tick(lv_timer_t* timer) {
     if (lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
         view.rendered = 0;
+    }
+    if (view.page == companion::Page::Focus) {
+        auto state = ReadFocus();
+        if (view.focus.revision != state.revision) {
+            view.pressed = false;
+            view.panel.CloseOptions();
+            view.focus = state;
+            if (state.timer.active())
+                view.panel.plan = state.timer.plan();
+            view.rebuild = true;
+        }
+        const auto now_ms = esp_timer_get_time() / 1000;
+        if (view.rebuild) {
+            lv_obj_clean(view.root);
+            view.panel.Build(view.root,
+                             lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN),
+                             state.timer, now_ms);
+            view.rebuild = false;
+        } else
+            view.panel.Refresh(state.timer, now_ms);
+        return;
     }
     auto now = time(nullptr);
     Weather snapshot;
@@ -119,8 +155,9 @@ void Tick(lv_timer_t* timer) {
             view.next_poll = Seconds() + 30;
             Request();
         }
-        if (view.minute == now / 60 && view.rendered == revision)
+        if (!view.rebuild && view.minute == now / 60 && view.rendered == revision)
             return;
+        view.rebuild = false;
         view.rendered = revision;
         view.minute = now / 60;
         snapshot = weather;
@@ -144,20 +181,36 @@ void AttachHome() {
     lv_obj_add_flag(view.root, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(view.root, LV_OBJ_FLAG_FLOATING);
     lv_obj_remove_flag(view.root, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(
-        view.root, [](lv_event_t*) { view.pressed_ring = view.ring; }, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_flag(view.root, LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(
         view.root,
-        [](lv_event_t*) {
-            if (view.pressed_ring != view.ring)
+        [](lv_event_t* event) {
+            const auto code = lv_event_get_code(event);
+            if (code != LV_EVENT_PRESSED && code != LV_EVENT_RELEASED &&
+                code != LV_EVENT_PRESS_LOST)
                 return;
+            if (code == LV_EVENT_PRESS_LOST) {
+                view.pressed = false;
+                return;
+            }
+            auto* input = lv_indev_active();
+            if (!input)
+                return;
+            lv_point_t pt;
+            lv_indev_get_point(input, &pt);
+            if (code == LV_EVENT_PRESSED) {
+                view.pressed = true;
+                view.pressed_ring = view.ring;
+                view.start = pt;
+                return;
+            }
+            if (!view.pressed || view.pressed_ring != view.ring || view.ring != alarm::RingToken())
+                return;
+            view.pressed = false;
+            int dx = pt.x - view.start.x, dy = pt.y - view.start.y;
+            bool tap = std::abs(dx) < 16 && std::abs(dy) < 16;
             if (view.ring) {
-                auto* input = lv_indev_active();
-                if (!input)
-                    return;
-                lv_point_t pt;
-                lv_indev_get_point(input, &pt);
-                if (pt.x >= 48 && pt.x < 432) {
+                if (tap && pt.x >= 48 && pt.x < 432) {
                     if (pt.y >= 180 && pt.y < 280)
                         alarm::Respond(view.ring, true);
                     if (pt.y >= 310 && pt.y < 410)
@@ -165,10 +218,26 @@ void AttachHome() {
                 }
                 return;
             }
-            view.tomorrow = !view.tomorrow;
-            view.rendered = 0;
+            if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
+                return;
+            if (!view.panel.options && std::abs(dx) >= 72 && 2 * std::abs(dx) > 3 * std::abs(dy)) {
+                view.page = view.page == companion::Page::Home ? companion::Page::Focus
+                                                               : companion::Page::Home;
+                view.rebuild = true;
+                return;
+            }
+            if (view.page == companion::Page::Focus) {
+                const auto action =
+                    view.panel.Release(view.focus.timer, view.start.x, view.start.y, pt.x, pt.y);
+                if (action != FocusAction::None)
+                    SubmitFocus(action, view.panel.plan, view.focus.revision);
+                view.rebuild = true;
+            } else if (tap) {
+                view.tomorrow = !view.tomorrow;
+                view.rebuild = true;
+            }
         },
-        LV_EVENT_CLICKED, nullptr);
+        LV_EVENT_ALL, nullptr);
     lv_timer_create(Tick, 250, &view);
 }
 
