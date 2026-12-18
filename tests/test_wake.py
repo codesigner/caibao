@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-WORDS = ROOT / "firmware/main/audio/wake_words"
-sys.path.insert(0, str(ROOT / "firmware/scripts"))
+WORDS = ROOT / "main/audio/wake_words"
+sys.path.insert(0, str(ROOT / "scripts"))
 import build
 import build_default_assets as assets
 

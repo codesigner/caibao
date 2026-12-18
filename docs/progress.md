@@ -10,7 +10,7 @@
 | 目标板 | 构建脚本列出 waveshare/esp32-s3-touch-amoled-2.16。不要选择同尺寸的 C6 |
 | 上游主机回归 | Linux，Python 3.10，GCC 13，cJSON 和 mbedTLS 开发库。206 个测试通过，无跳过。仅证明上游主机测试通过 |
 | 两份镜像 | 已核对 zip 或 bin 的 SHA-256、分区、主程序附加摘要和资源校验和。未刷入 |
-| 新导航原型 | [板级导航决策](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
+| 新导航原型 | [板级导航决策](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/companion/navigation.h)通过[主机测试](../tests/navigation_test.cc)。覆盖左右循环、四方向、稳定阈值、锁定、抖动、平放、插拔、未知电源和计数器回绕。未接 LVGL 或真实传感器 |
 | PC 预览 | [LVGL + SDL2](../simulator/README.md) 已通过无显示器测试，五页均已渲染。桌面窗口交互、设备 UI 和实际应用功能仍待验证 |
 | 可换唤醒词 | [菜包配置](wake-word.md)已接入。主机模拟验证替换、重启恢复和失败回退，尚无实机识别率数据 |
 | 尚无证据 | 尚未连接目标板验证屏幕、耗电、音频、自建后端、音乐授权和实体打印 |
@@ -19,13 +19,13 @@
 
 ## 从项目根目录复核
 
-主机需提供 python3 和指向 Python 3 的 python、支持 C++23 的 c++、pkg-config、OpenSSL、cJSON 和 mbedTLS 开发文件。导航测试独立，仅需 C++17。上游工作流位于子目录，在自己的仓库中需另接 CI。
+主机需提供 python3 和指向 Python 3 的 python、支持 C++23 的 c++、pkg-config、OpenSSL、cJSON 和 mbedTLS 开发文件。导航测试独立，仅需 C++17。上游工作流位于 .github/workflows，未验证 fork 的自动构建。
 
 ```sh
 ./tests/navigation.sh
 python3 -B tests/test_wake.py
-(cd firmware && python3 -B -m unittest discover -s scripts/tests -v)
-(cd firmware && python3 scripts/build.py --list-boards | grep waveshare/esp32-s3-touch-amoled-2.16)
+(python3 -B -m unittest discover -s scripts/tests -v)
+(python3 scripts/build.py --list-boards | grep waveshare/esp32-s3-touch-amoled-2.16)
 ```
 
 使用 [2.16 官方包](https://github.com/78/xiaozhi-esp32/releases/download/v2.6.0/v2.6.0_waveshare-esp32-s3-touch-amoled-2.16.zip)与[星期八完整镜像](https://github.com/happydamon/eighthday-ai-companion/releases/download/v1.0.0/merged-binary.bin)各运行一次。工具仅检查当前布局及内容完整性，不验证发布者身份，也不写入设备。
@@ -37,14 +37,14 @@ python3 tools/check_image.py /path/to/merged-binary.bin
 
 ## 菜包构建与下一步
 
-提交 `90da330` 在微雪 ESP32-S3-Touch-AMOLED-2.16 配置下完成编译和合并。使用 `espressif/idf:release-v6.1`，镜像摘要 `sha256:fa1b85b314e104e8b27db06c51ba232fce83146118b7c22858fb71d668d66d39`，ESP-IDF `v6.1.1-990-gf055aa2808c`，ESP-SR 2.4.7。已重新跑通上游 206 个测试、导航测试和 2 项唤醒词测试。
+迁移前的提交 `90da330`（对应本仓库 `262d01cb` 的固件代码） 在微雪 ESP32-S3-Touch-AMOLED-2.16 配置下完成编译和合并。使用 `espressif/idf:release-v6.1`，镜像摘要 `sha256:fa1b85b314e104e8b27db06c51ba232fce83146118b7c22858fb71d668d66d39`，ESP-IDF `v6.1.1-990-gf055aa2808c`，ESP-SR 2.4.7。已重新跑通上游 206 个测试、导航测试和 2 项唤醒词测试。
 
-在已激活 ESP-IDF 的终端，从仓库根目录执行。脚本会更新 firmware 下的本地构建配置。
+在已激活 ESP-IDF 的终端，从仓库根目录执行。脚本会更新仓库根目录下的本地构建配置。
 
 ```sh
 idf.py --version
 ./build.sh
-python3 tools/check_image.py firmware/build/merged-binary.bin
+python3 tools/check_image.py build/merged-binary.bin
 ```
 
 | 16 MiB 布局 | 本次占用 | 分区剩余 |
@@ -57,5 +57,5 @@ python3 tools/check_image.py firmware/build/merged-binary.bin
 ### 下一步
 
 1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。
-2. 在 [2.16 板级入口](../firmware/main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
+2. 在 [2.16 板级入口](../main/boards/waveshare/esp32-s3-touch-amoled-2.16/esp32-s3-touch-amoled-2.16.cc)接入可关闭的页面适配器。用模拟输入验证 LVGL 横滑、覆盖层、触点归属，再读取真实 VBUS/QMI8658。接入前不改板级引脚和通用音频状态机。
 3. 对照[交互测试](interaction.md)采集实机结果，核实无卡、满电插线和断网响铃。再接单模型和本地工具。
