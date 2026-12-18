@@ -64,6 +64,10 @@ python3 caibao/tools/check_image.py build/merged-binary.bin
 
 微雪 S3 2.16 编译和镜像校验通过，应用占 2,820,832 B，资源占 5,376,384 B。镜像 SHA-256 为 `343b7fa8fd07bd8ad641e6be810f29fb6aec58164446d7e4c7c4dee13994cee6`。已检查固件包含换词工具和重启恢复代码。未刷机，未构建其他板型。
 
+### 番茄钟首版 · L3 部分实现
+
+[操作与验收](focus.md)涵盖可配置轮次、暂停与继续、长短休及结束。模拟器已接入操作页，设备已接入 MCP、到点通知及闲置关机保护。运行 `ctest --test-dir caibao/simulator/build --output-on-failure` 通过 pages 和 focus 两项测试。导航和换词主机回归通过。微雪 2.16 固件编译及镜像校验通过，应用 2,824,528 B，资源 5,376,384 B。镜像 SHA-256 为 `031c95c8f57d77c4e5a6e8b1d5ec1566c7946ccaa0f7b376a963404760aab7b0`。设备语音、到点唤屏和电池模式未实测，尚缺设备触摸页面及持久化统计。
+
 ### 下一步
 
 1. 实测[两字唤醒和换词恢复](wake-word.md)，确认短按 BOOT、语音工具发现、掉电保存和误唤醒。刷机前先完成备份并校验恢复路径。

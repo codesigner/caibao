@@ -1,10 +1,10 @@
 # 菜包 PC 导航预览
 
-Linux 桌面运行 480 × 480 的 LVGL 窗口。复用板端 `companion/navigation.h` 的翻页与旋转规则。画面是模拟器专用样例，天气、时钟、番茄钟、头像、汉字和播放进度都是静态数据。未连接设备或后端。
+Linux 桌面运行 480 × 480 的 LVGL 窗口。复用板端 `companion/navigation.h` 的翻页与旋转规则。番茄钟使用与固件相同的本地计时逻辑。天气、桌面时钟、头像、汉字和播放进度仍为示例数据。未连接设备或后端。
 
 ## 运行
 
-需要 CMake 3.18+、C++17、SDL2、FreeType 开发包和中文字体。Ubuntu 可安装 `build-essential cmake libsdl2-dev libfreetype-dev fonts-noto-cjk`。从仓库根目录执行。默认复用固件已下载的 LVGL 9.5.0，无须刷机或启动 ESP-IDF。
+需要 CMake 3.18+、C++17、SDL2（2.0.18 或更高）、FreeType 开发包和中文字体。Ubuntu 可安装 `build-essential cmake libsdl2-dev libfreetype-dev fonts-noto-cjk`。从仓库根目录执行。默认复用固件已下载的 LVGL 9.5.0，无须刷机或启动 ESP-IDF。
 
 ```sh
 cmake -S caibao/simulator -B caibao/simulator/build
@@ -21,8 +21,9 @@ cmake -S caibao/simulator -B caibao/simulator/build -DLVGL_DIR="$PWD/caibao/simu
 
 - 鼠标横拖至少 72 像素，或用左右键循环切页。
 - 按 B 切换 USB / 电池。数字键 1～4 模拟正立、右转、倒置、左转。电池模式下换到新方向并保持 600 毫秒，依次对应桌面、番茄钟、汉字和音乐。USB 模式忽略旋转。
-- Esc 退出。
+- 进入番茄钟后点圆心或按空格开始、暂停或继续。底部上滑设置分钟和轮数，计时中上滑可结束并二次确认。点击返回或向下滑动关闭设置。
+- F 让正在运行的番茄钟快进一分钟，便于检查专注与休息切换。切到别的页面仍然计时。Esc 退出。
 
 ## 无显示器测试
 
-`ctest --test-dir caibao/simulator/build --output-on-failure` 使用 SDL dummy 驱动验证横滑循环、斜滑过滤、USB 忽略旋转和电池旋转阈值。五张截图保存在 `caibao/simulator/build/page-0.bmp` 至 `page-4.bmp`。测试直接调用输入处理函数，不覆盖桌面窗口管理器、真实触摸和传感器。
+`ctest --test-dir caibao/simulator/build --output-on-failure` 使用 SDL dummy 驱动验证横滑循环、斜滑过滤、USB 忽略旋转和电池旋转阈值。五张截图保存在 `caibao/simulator/build/page-0.bmp` 至 `page-4.bmp`。同时运行番茄钟逻辑与交互测试，额外保存 focus.bmp、settings.bmp、break.bmp。测试直接调用输入处理函数，不覆盖桌面窗口管理器、真实触摸和传感器。

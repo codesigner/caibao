@@ -10,6 +10,9 @@
 #ifdef CAIBAO_WAKE_SETTINGS
 #include "audio/wake_tools.h"
 #endif
+#ifdef CAIBAO_FOCUS
+#include "focus/device.h"
+#endif
 #include "config.h"
 #include "power_save_timer.h"
 #include "axp2101.h"
@@ -180,6 +183,11 @@ private:
             GetDisplay()->SetPowerSaveMode(false);
             GetBacklight()->RestoreBrightness(); });
         power_save_timer_->OnShutdownRequest([this](){ 
+#ifdef CAIBAO_FOCUS
+            if (caibao::FocusActive()) {
+                return;
+            }
+#endif
             pmic_->PowerOff(); });
         power_save_timer_->SetEnabled(true);
     }
@@ -322,6 +330,9 @@ private:
         auto &mcp_server = McpServer::GetInstance();
 #ifdef CAIBAO_WAKE_SETTINGS
         caibao::RegisterWakeTools(mcp_server);
+#endif
+#ifdef CAIBAO_FOCUS
+        caibao::RegisterFocusTools(mcp_server, *power_save_timer_);
 #endif
         mcp_server.AddTool("self.system.reconfigure_wifi",
             "End this conversation and enter WiFi configuration mode.\n"
