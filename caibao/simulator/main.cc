@@ -9,6 +9,7 @@
 #include "assistant/face.h"
 #include "companion/navigation.h"
 #include "focus/panel.h"
+#include "hanzi/panel.h"
 #include "home/view.h"
 #include "weather_client.h"
 
@@ -18,6 +19,7 @@ constexpr int size = 480;
 std::array<uint32_t, size * size> pixels;
 SDL_Window* window;
 lv_font_t* chinese;
+caibao::hanzi::Panel writing;
 Page page = Page::Home;
 Power power = Power::Usb;
 Orientation orientation = Orientation::Upright;
@@ -102,13 +104,11 @@ void label(const char* text, int y, const lv_font_t* font, unsigned color, int o
 void render() {
     constexpr unsigned ink = 0x192f32;
     constexpr unsigned accents[] = {0x92e6bf, 0xffb293, 0xbdb1ff, 0xffd780, 0x9edaff};
-    constexpr const char* titles[] = {"桌面", "番茄钟", "菜包", "汉字学习", "音乐"};
-    constexpr const char* details[] = {"", "", "我在听", "树   木字旁", "森林之声"};
     const auto i = static_cast<unsigned>(page);
     const auto accent = accents[i];
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(ink), 0);
-    if (page == Page::Home || page == Page::Focus || page == Page::Assistant || ringing) {
+    if (page != Page::Music || ringing) {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 22,
               &lv_font_montserrat_20, accents[0]);
         auto* root = lv_obj_create(lv_screen_active());
@@ -118,6 +118,8 @@ void render() {
         lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
         if (ringing)
             caibao::DrawRing(root, chinese);
+        else if (page == Page::Hanzi)
+            writing.Build(root, chinese, SDL_GetTicks());
         else if (page == Page::Assistant) {
             face.Build(root, chinese);
             animate(1000);
@@ -129,11 +131,10 @@ void render() {
     } else {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 30,
               &lv_font_montserrat_20, accent);
-        label(titles[i], 77, chinese, 0xffffff);
+        label("音乐", 77, chinese, 0xffffff);
         box(112, 140, 256, 158, 78, accent);
-        label(i == 3 ? "shù" : "01:24", i == 3 ? 197 : 191,
-              i == 3 ? chinese : &lv_font_montserrat_48, ink);
-        label(details[i], 330, chinese, 0xffffff);
+        label("01:24", 191, &lv_font_montserrat_48, ink);
+        label("森林之声", 330, chinese, 0xffffff);
     }
     if (!options && !ringing)
         for (unsigned j = 0; j < 5; ++j)
@@ -219,6 +220,8 @@ void down(int x, int y) {
     start_x = x;
     start_y = y;
     dragging = true;
+    if (page == Page::Hanzi && !ringing && !dirty)
+        writing.Down(x, y);
 }
 void up(int x, int y) {
     if (!dragging)
@@ -237,6 +240,8 @@ void up(int x, int y) {
         }
         return;
     }
+    if (page == Page::Hanzi && !dirty && writing.Release(x, y, dx, dy, SDL_GetTicks()))
+        return;
     if (page == Page::Assistant && tap) {
         nextVoice();
         return;
@@ -277,6 +282,30 @@ bool test() {
                 if (SDL_SaveBMP(SDL_GetWindowSurface(window), file.c_str()) != 0)
                     return false;
             }
+        }
+        if (page == Page::Hanzi) {
+            down(340, 400);
+            up(340, 400);
+            down(130, 175);
+            writing.Move(250, 175);
+            up(440, 175);
+            if (page != Page::Hanzi || !writing.lesson.tracing)
+                return false;
+            lv_refr_now(nullptr);
+            if (SDL_SaveBMP(SDL_GetWindowSurface(window), "trace.bmp") != 0)
+                return false;
+            down(340, 400);
+            up(340, 400);
+            down(245, 300);
+            up(245, 150);
+            if (writing.lesson.index != 1)
+                return false;
+            down(245, 150);
+            up(245, 300);
+            if (writing.lesson.index != 0)
+                return false;
+            writing.Update(SDL_GetTicks() + 2000);
+            lv_refr_now(nullptr);
         }
         const auto name = "page-" + std::to_string(i) + ".bmp";
         if (SDL_SaveBMP(SDL_GetWindowSurface(window), name.c_str()) != 0)
@@ -453,6 +482,11 @@ int main(int argc, char** argv) {
                     case SDL_MOUSEBUTTONDOWN:
                         down(event.button.x, event.button.y);
                         break;
+                    case SDL_MOUSEMOTION:
+                        if (dragging && pressed_page == Page::Hanzi && page == Page::Hanzi &&
+                            !dirty && !ringing)
+                            writing.Move(event.motion.x, event.motion.y);
+                        break;
                     case SDL_MOUSEBUTTONUP:
                         update(SDL_GetTicks64());
                         up(event.button.x, event.button.y);
@@ -468,7 +502,10 @@ int main(int argc, char** argv) {
             update(SDL_GetTicks64());
             if (dirty)
                 render();
-            else if (page == Page::Assistant && !ringing) {
+            else if (page == Page::Hanzi && !ringing) {
+                writing.Update(SDL_GetTicks());
+                lv_refr_now(nullptr);
+            } else if (page == Page::Assistant && !ringing) {
                 animate(SDL_GetTicks());
                 lv_refr_now(nullptr);
             }

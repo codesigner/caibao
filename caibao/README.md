@@ -8,6 +8,7 @@
 | [companion/](companion/) | 与硬件无关的导航规则，供设备和模拟器共用 |
 | [alarm/](alarm/) | [本地闹钟、日历计算和 RTC](docs/alarm.md) |
 | [home/](home/) | [共用桌面、天气服务和城市设置](docs/home.md) |
+| [hanzi/](hanzi/) | [离线笔顺、变速和触屏描红](docs/hanzi.md) |
 | [assistant/](assistant/) | [菜包头像和语音电平](docs/assistant.md) |
 | [focus/](focus/) | 番茄钟状态、设备定时与语音工具，见[操作说明](docs/focus.md) |
 | [audio/](audio/) | 唤醒词校验、MultiNet 命令替换、持久化和 MCP 工具 |

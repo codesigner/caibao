@@ -363,7 +363,7 @@ private:
         caibao::RegisterFocusTools(mcp_server, *power_save_timer_);
 #endif
 #ifdef CAIBAO_DESKTOP
-        caibao::RegisterWeatherTools(mcp_server);
+        caibao::RegisterDesktopTools(mcp_server);
         caibao::alarm::Register(mcp_server, *power_save_timer_, i2c_bus_);
 #endif
         mcp_server.AddTool("self.system.reconfigure_wifi",

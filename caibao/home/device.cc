@@ -11,6 +11,7 @@
 #include <mutex>
 #include "application.h"
 #include "board.h"
+#include "hanzi/panel.h"
 #include "home/view.h"
 #include "mcp_server.h"
 #include "settings.h"
@@ -18,6 +19,7 @@
 namespace caibao {
 namespace {
 Weather weather;
+std::atomic<int> requested_word{-1};
 std::atomic<uint32_t> show_until{0};
 std::mutex lock;
 unsigned revision = 1;
@@ -83,6 +85,7 @@ struct Desktop {
     uint32_t pressed_ring = 0;
     uint32_t next_alarm = 0;
     companion::Page page = companion::Page::Home;
+    hanzi::Panel writing;
     Face face;
     bool face_visible = false;
     bool live = false;
@@ -166,6 +169,24 @@ void Tick(lv_timer_t* timer) {
         lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
         view.rendered = 0;
     }
+    if (auto word = requested_word.exchange(-1); word >= 0) {
+        view.page = companion::Page::Hanzi;
+        view.writing.Select(word, lv_tick_get());
+        view.panel.CloseOptions();
+        view.pressed = false;
+        view.rebuild = true;
+    }
+    if (view.page == companion::Page::Hanzi) {
+        if (view.rebuild) {
+            lv_obj_clean(view.root);
+            view.writing.Build(view.root,
+                               lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN),
+                               lv_tick_get());
+            view.rebuild = false;
+        } else
+            view.writing.Update(lv_tick_get());
+        return;
+    }
     if (view.page == companion::Page::Focus) {
         auto state = ReadFocus();
         if (view.focus.revision != state.revision) {
@@ -226,10 +247,11 @@ void AttachHome() {
         view.root,
         [](lv_event_t* event) {
             const auto code = lv_event_get_code(event);
-            if (code != LV_EVENT_PRESSED && code != LV_EVENT_RELEASED &&
-                code != LV_EVENT_PRESS_LOST)
+            if (code != LV_EVENT_PRESSING && code != LV_EVENT_PRESSED &&
+                code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST)
                 return;
             if (code == LV_EVENT_PRESS_LOST) {
+                view.writing.Cancel();
                 view.pressed = false;
                 return;
             }
@@ -238,7 +260,16 @@ void AttachHome() {
                 return;
             lv_point_t pt;
             lv_indev_get_point(input, &pt);
+            const bool writing = !view.ring && !view.face_visible &&
+                                 view.page == companion::Page::Hanzi && !view.rebuild;
+            if (code == LV_EVENT_PRESSING) {
+                if (writing && view.pressed)
+                    view.writing.Move(pt.x, pt.y);
+                return;
+            }
             if (code == LV_EVENT_PRESSED) {
+                if (writing)
+                    view.writing.Down(pt.x, pt.y);
                 view.pressed = true;
                 view.pressed_ring = view.ring;
                 view.pressed_at = lv_tick_get();
@@ -269,6 +300,13 @@ void AttachHome() {
             }
             if (view.live && view.face_visible)
                 return;
+            if (writing && tap && lv_tick_elaps(view.pressed_at) >= 600 &&
+                !view.writing.lesson.tracing) {
+                app.ToggleChatState();
+                return;
+            }
+            if (writing && view.writing.Release(pt.x, pt.y, dx, dy, lv_tick_get()))
+                return;
             if (tap && !view.panel.options &&
                 (view.page == companion::Page::Assistant ||
                  lv_tick_elaps(view.pressed_at) >= 600)) {
@@ -277,9 +315,10 @@ void AttachHome() {
             }
             if (!view.panel.options && std::abs(dx) >= 72 && 2 * std::abs(dx) > 3 * std::abs(dy)) {
                 constexpr companion::Page pages[] = {companion::Page::Home, companion::Page::Focus,
-                                                     companion::Page::Assistant};
+                                                     companion::Page::Assistant,
+                                                     companion::Page::Hanzi};
                 const auto index = static_cast<unsigned>(view.page);
-                view.page = pages[(index + (dx < 0 ? 1 : 2)) % 3];
+                view.page = pages[(index + (dx < 0 ? 1 : 3)) % 4];
                 view.rebuild = true;
                 return;
             }
@@ -298,7 +337,20 @@ void AttachHome() {
     lv_timer_create(Tick, 250, &view);
 }
 
-void RegisterWeatherTools(McpServer& server) {
+void RegisterDesktopTools(McpServer& server) {
+    server.AddTool(
+        "self.hanzi.show",
+        "教用户写一个汉字。传单个汉字，成功后请读出拼音、部首和例词，结束对话后设备展示笔顺。",
+        PropertyList({Property("word", kPropertyTypeString)}),
+        [](const PropertyList& p) -> ToolResult {
+            auto index = hanzi::Find(p["word"].value<std::string>());
+            if (index < 0)
+                return std::unexpected("本地字库暂无这个字");
+            requested_word.store(index);
+            auto& word = hanzi::words[index];
+            return std::string(word.word) + " " + word.reading + " 部首 " + word.radical +
+                   " 例词 " + word.example;
+        });
     {
         std::lock_guard guard(lock);
         weather.Select(Settings("caibao").GetString("city"));
