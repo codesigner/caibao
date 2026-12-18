@@ -1,4 +1,5 @@
 #include "home/device.h"
+#include "alarm/device.h"
 
 #include <esp_timer.h>
 #include <nvs.h>
@@ -74,10 +75,32 @@ struct Desktop {
     time_t minute = -1;
     bool tomorrow = false;
     int64_t next_poll = 0;
+    uint32_t ring = 0;
+    uint32_t pressed_ring = 0;
+    uint32_t next_alarm = 0;
 };
 
 void Tick(lv_timer_t* timer) {
     auto& view = *static_cast<Desktop*>(lv_timer_get_user_data(timer));
+    auto token = alarm::RingToken();
+    if (token) {
+        if (view.ring != token) {
+            view.ring = token;
+            lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clean(view.root);
+            DrawRing(view.root, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN));
+        }
+        return;
+    }
+    if (view.ring) {
+        view.ring = 0;
+        view.rendered = 0;
+    }
+    const auto next_alarm = alarm::NextAlarm();
+    if (view.next_alarm != next_alarm) {
+        view.next_alarm = next_alarm;
+        view.rendered = 0;
+    }
     if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle ||
         Seconds() < show_until.load()) {
         if (!lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN))
@@ -104,7 +127,7 @@ void Tick(lv_timer_t* timer) {
     }
     lv_obj_clean(view.root);
     DrawHome(view.root, lv_obj_get_style_text_font(lv_screen_active(), LV_PART_MAIN), snapshot, now,
-             view.tomorrow);
+             view.tomorrow, view.next_alarm);
 }
 }  // namespace
 
@@ -122,8 +145,26 @@ void AttachHome() {
     lv_obj_add_flag(view.root, LV_OBJ_FLAG_FLOATING);
     lv_obj_remove_flag(view.root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(
+        view.root, [](lv_event_t*) { view.pressed_ring = view.ring; }, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(
         view.root,
         [](lv_event_t*) {
+            if (view.pressed_ring != view.ring)
+                return;
+            if (view.ring) {
+                auto* input = lv_indev_active();
+                if (!input)
+                    return;
+                lv_point_t pt;
+                lv_indev_get_point(input, &pt);
+                if (pt.x >= 48 && pt.x < 432) {
+                    if (pt.y >= 180 && pt.y < 280)
+                        alarm::Respond(view.ring, true);
+                    if (pt.y >= 310 && pt.y < 410)
+                        alarm::Respond(view.ring, false);
+                }
+                return;
+            }
             view.tomorrow = !view.tomorrow;
             view.rendered = 0;
         },

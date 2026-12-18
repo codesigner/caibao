@@ -15,6 +15,7 @@
 #endif
 #ifdef CAIBAO_DESKTOP
 #include "home/device.h"
+#include "alarm/device.h"
 #endif
 #include "config.h"
 #include "power_save_timer.h"
@@ -203,6 +204,11 @@ private:
                 return;
             }
 #endif
+#ifdef CAIBAO_DESKTOP
+            if (caibao::alarm::NextAlarm() || caibao::alarm::RingToken()) {
+                return;
+            }
+#endif
             pmic_->PowerOff(); });
         power_save_timer_->SetEnabled(true);
     }
@@ -253,6 +259,12 @@ private:
                 EnterWifiConfigMode();
                 return;
             }
+#ifdef CAIBAO_DESKTOP
+            if (auto token = caibao::alarm::RingToken()) {
+                caibao::alarm::Respond(token, false);
+                return;
+            }
+#endif
             app.ToggleChatState();
         });
 
@@ -351,6 +363,7 @@ private:
 #endif
 #ifdef CAIBAO_DESKTOP
         caibao::RegisterWeatherTools(mcp_server);
+        caibao::alarm::Register(mcp_server, *power_save_timer_, i2c_bus_);
 #endif
         mcp_server.AddTool("self.system.reconfigure_wifi",
             "End this conversation and enter WiFi configuration mode.\n"

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include "alarm/book.h"
 #include "companion/navigation.h"
 #include "focus/timer.h"
 #include "home/view.h"
@@ -23,6 +24,10 @@ RotationNavigation rotation;
 bool dirty = true;
 bool dragging = false;
 int start_x, start_y;
+caibao::alarm::Book alarms;
+uint8_t ringing = 0;
+time_t alarm_offset = 0;
+time_t wallTime() { return time(nullptr) + alarm_offset; }
 caibao::WeatherClient client;
 bool tomorrow = false;
 time_t home_minute = -1;
@@ -152,7 +157,7 @@ void render() {
     const auto accent = accents[i];
     lv_obj_clean(lv_screen_active());
     lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(ink), 0);
-    if (page == Page::Home) {
+    if (page == Page::Home || ringing) {
         label(power == Power::Usb ? "CAIBAO    /    USB" : "CAIBAO    /    BATTERY", 22,
               &lv_font_montserrat_20, accents[0]);
         auto* root = lv_obj_create(lv_screen_active());
@@ -160,7 +165,10 @@ void render() {
         lv_obj_set_size(root, 480, 420);
         lv_obj_set_pos(root, 0, 60);
         lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
-        caibao::DrawHome(root, chinese, client.weather, time(nullptr), tomorrow);
+        if (ringing)
+            caibao::DrawRing(root, chinese);
+        else
+            caibao::DrawHome(root, chinese, client.weather, wallTime(), tomorrow, alarms.Next());
     } else if (page == Page::Focus) {
         renderFocus();
     } else {
@@ -181,7 +189,7 @@ void render() {
         }
         label(details[i], 330, chinese, 0xffffff);
     }
-    if (!options)
+    if (!options && !ringing)
         for (unsigned j = 0; j < 5; ++j)
             box(167 + 32 * j, 447, i == j ? 22 : 10, 10, 5, i == j ? accent : 0x527073);
     lv_refr_now(nullptr);
@@ -191,7 +199,12 @@ void render() {
 void update(int64_t now) {
     if (client.Poll(now / 1000))
         dirty = true;
-    const auto minute = time(nullptr) / 60;
+    const auto minute = wallTime() / 60;
+    if (alarms.Next() && wallTime() >= alarms.Next()) {
+        ringing |= alarms.Advance(wallTime());
+        dragging = false;
+        dirty = true;
+    }
     if (page == Page::Home && home_minute != minute) {
         home_minute = minute;
         dirty = true;
@@ -205,7 +218,7 @@ void update(int64_t now) {
     }
     if (page == Page::Focus && previous != secondsLeft())
         dirty = true;
-    if (auto target = rotation.Update(now, power, orientation, dragging || options)) {
+    if (auto target = rotation.Update(now, power, orientation, dragging || options || ringing)) {
         page = *target;
         dirty = true;
     }
@@ -213,6 +226,21 @@ void update(int64_t now) {
 
 void key(SDL_Keycode code, int64_t now) {
     update(now);
+    if (ringing)
+        return;
+    if (code == SDLK_a && !alarms.Next()) {
+        time_t then = wallTime() + 60;
+        std::tm date{};
+        localtime_r(&then, &date);
+        alarms.Set(0, date.tm_hour * 60 + date.tm_min, caibao::alarm::Repeat::Once, wallTime());
+        dirty = true;
+        return;
+    }
+    if (code == SDLK_t && alarms.Next()) {
+        alarm_offset += alarms.Next() - wallTime();
+        update(now);
+        return;
+    }
     if (code == SDLK_f && focus.active() && !focus.paused()) {
         skip_ms += 60000;
         update(now);
@@ -250,6 +278,15 @@ void up(int x, int y) {
     if (pressed_page != page)
         return;
     bool tap = std::abs(dx) < 16 && std::abs(dy) < 16;
+    if (ringing) {
+        const bool snooze = y >= 180 && y < 280;
+        if (tap && x >= 48 && x < 432 && (snooze || (y >= 310 && y < 410))) {
+            alarms.Resolve(ringing, wallTime(), snooze);
+            ringing = 0;
+            dirty = true;
+        }
+        return;
+    }
     if (page == Page::Home && tap) {
         tomorrow = !tomorrow;
         dirty = true;
@@ -368,7 +405,33 @@ bool test() {
         return false;
     for (int i = 0; i < 87; i++)
         key(SDLK_f, 121700);
-    return focus.phase() == Phase::Done && secondsLeft() == 0;
+    if (focus.phase() != Phase::Done || secondsLeft() != 0)
+        return false;
+    key(SDLK_LEFT, 122000);
+    key(SDLK_a, 122001);
+    if (!alarms.Next() || page != Page::Home)
+        return false;
+    render();
+    if (SDL_SaveBMP(SDL_GetWindowSurface(window), "next-alarm.bmp") != 0)
+        return false;
+    key(SDLK_t, 122002);
+    if (!ringing)
+        return false;
+    render();
+    if (SDL_SaveBMP(SDL_GetWindowSurface(window), "ring.bmp") != 0)
+        return false;
+    down(350, 200);
+    up(100, 200);
+    if (!ringing || page != Page::Home)
+        return false;
+    down(240, 230);
+    up(240, 230);
+    if (ringing || !alarms.Next())
+        return false;
+    key(SDLK_t, 122003);
+    down(240, 360);
+    up(240, 360);
+    return !ringing && !alarms.Next();
 }
 }  // namespace
 

@@ -1,4 +1,5 @@
 #include "home/view.h"
+#include "alarm/book.h"
 
 #include <cstdio>
 
@@ -44,7 +45,7 @@ void Digit(lv_obj_t* root, int x, int y, char digit) {
 }  // namespace
 
 void DrawHome(lv_obj_t* root, const lv_font_t* font, const Weather& weather, std::time_t now,
-              bool tomorrow) {
+              bool tomorrow, int64_t next_alarm) {
     std::tm local{};
     char clock[8] = "----";
     char iso[16] = {};
@@ -63,8 +64,11 @@ void DrawHome(lv_obj_t* root, const lv_font_t* font, const Weather& weather, std
         Digit(root, 61 + 86 * i + (i >= 2 ? 35 : 0), 76, clock[i]);
     for (int y : {109, 144})
         Rect(root, 233, y, 14, 14, mint);
+    if (next_alarm) {
+        Text(root, font, "闹钟  " + alarm::ClockText(next_alarm), 200, amber);
+    }
     if (!weather.data) {
-        Text(root, font, weather.city.empty() ? "还没有设置天气城市" : weather.city, 238, white);
+        Text(root, font, weather.city.empty() ? "还没有设置天气城市" : weather.city, 253, white);
         Text(root, font,
              weather.city.empty() ? "设置城市后显示天气"
              : weather.failed     ? "暂时无法更新天气"
@@ -82,12 +86,21 @@ void DrawHome(lv_obj_t* root, const lv_font_t* font, const Weather& weather, std
     if (!tomorrow)
         line +=
             "   " + std::string(Conditions(f.code)) + " " + std::to_string(f.temperature) + "°C";
-    Text(root, font, line, 224, white);
-    Text(root, font, Summary(f, tomorrow), 277, mint);
+    Text(root, font, line, next_alarm ? 246 : 224, white);
+    Text(root, font, Summary(f, tomorrow), next_alarm ? 292 : 277, mint);
     Text(root, &lv_font_montserrat_14,
          "Open-Meteo    /    " + f.updated.substr(5, 5) + "  " + f.updated.substr(11, 5),
-         weather.failed ? 366 : 348, 0xbad2cf);
+         weather.failed ? 375 : 348, 0xbad2cf);
     if (weather.failed)
-        Text(root, font, "缓存已过期", 317, amber);
+        Text(root, font, "缓存已过期", next_alarm ? 333 : 317, amber);
+}
+void DrawRing(lv_obj_t* root, const lv_font_t* font) {
+    lv_obj_set_style_bg_color(root, lv_color_hex(ink), 0);
+    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
+    Text(root, font, "闹钟时间到", 36, white);
+    Rect(root, 48, 120, 384, 100, mint);
+    Text(root, font, "五分钟后再响", 147, ink);
+    Rect(root, 48, 250, 384, 100, amber);
+    Text(root, font, "停止响铃", 277, ink);
 }
 }  // namespace caibao

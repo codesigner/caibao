@@ -1,5 +1,7 @@
 # Included only by the Waveshare S3 2.16 custom wake-word build.
-list(APPEND SOURCES "${CMAKE_CURRENT_LIST_DIR}/audio/wake_settings.cc"
+list(APPEND SOURCES "${CMAKE_CURRENT_LIST_DIR}/alarm/book.cc"
+                    "${CMAKE_CURRENT_LIST_DIR}/alarm/device.cc"
+                    "${CMAKE_CURRENT_LIST_DIR}/audio/wake_settings.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/focus/device.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/home/weather.cc"
                     "${CMAKE_CURRENT_LIST_DIR}/home/view.cc"
