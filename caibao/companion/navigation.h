@@ -48,8 +48,8 @@ private:
 };
 
 // Called only for a recognized, unconsumed horizontal gesture on a primary page.
-constexpr Page Adjacent(Page current, Swipe swipe) {
-    constexpr unsigned count = static_cast<unsigned>(Page::Music) + 1;
+constexpr Page Adjacent(Page current, Swipe swipe, Page last = Page::Music) {
+    const unsigned count = static_cast<unsigned>(last) + 1;
     const unsigned delta = swipe == Swipe::Left ? 1 : count - 1;
     return static_cast<Page>((static_cast<unsigned>(current) + delta) % count);
 }

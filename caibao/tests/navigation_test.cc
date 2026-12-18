@@ -1,4 +1,4 @@
-#include "companion/navigation.h"
+#include "companion/pages.h"
 
 #include <cassert>
 #include <initializer_list>
@@ -12,6 +12,24 @@ int main() {
         assert(next == expected && Adjacent(next, Swipe::Right) == page);
         page = next;
     }
+
+    assert(Adjacent(Page::Home, Swipe::Right, Page::Hanzi) == Page::Hanzi);
+    assert(Adjacent(Page::Hanzi, Swipe::Left, Page::Hanzi) == Page::Home);
+    assert(ResolvePage("桌面") == Page::Home && ResolvePage("focus") == Page::Focus);
+    assert(ResolvePage("助手") == Page::Assistant && ResolvePage("hanzi") == Page::Hanzi);
+    assert(!ResolvePage("music") && !ResolvePage(""));
+    PageRequests requests;
+    assert(!requests.Take(true));
+    requests.Open(Page::Hanzi, 0);
+    assert(!requests.Take(false));
+    auto first = requests.Take(true);
+    assert(first && first->page == Page::Hanzi && first->word == 0);
+    requests.Open(Page::Hanzi, 17);
+    requests.Open(Page::Home);
+    assert(!requests.Take(false));
+    auto next = requests.Take(true);
+    assert(next && next->page == Page::Home && next->word == -1);
+    assert(!requests.Take(true));
 
     RotationNavigation nav;
     constexpr auto battery = Power::Battery;

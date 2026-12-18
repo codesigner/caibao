@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include "alarm/device.h"
 #include "assistant/codec.h"
-#include "companion/navigation.h"
+#include "companion/pages.h"
 #include "focus/device.h"
 
 #include <esp_timer.h>
@@ -19,7 +19,7 @@
 namespace caibao {
 namespace {
 Weather weather;
-std::atomic<int> requested_word{-1};
+companion::PageRequests requests;
 std::atomic<uint32_t> show_until{0};
 std::mutex lock;
 unsigned revision = 1;
@@ -110,6 +110,17 @@ void Tick(lv_timer_t* timer) {
     const bool live = state == kDeviceStateListening || state == kDeviceStateSpeaking ||
                       state == kDeviceStateConnecting;
     const bool allowed = Seconds() >= show_until.load() && !token;
+    if (auto target = requests.Take(allowed && state == kDeviceStateIdle)) {
+        view.page = target->page;
+        view.pressed = false;
+        view.panel.CloseOptions();
+        view.writing.Cancel();
+        if (target->word >= 0)
+            view.writing.Select(target->word, lv_tick_get());
+        if (target->page == companion::Page::Home)
+            view.tomorrow = false;
+        view.rebuild = true;
+    }
     const bool show_face =
         allowed && (live || (state == kDeviceStateIdle && view.page == companion::Page::Assistant));
     if (show_face != view.face_visible || (show_face && live != view.live)) {
@@ -168,13 +179,6 @@ void Tick(lv_timer_t* timer) {
     if (lv_obj_has_flag(view.root, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_remove_flag(view.root, LV_OBJ_FLAG_HIDDEN);
         view.rendered = 0;
-    }
-    if (auto word = requested_word.exchange(-1); word >= 0) {
-        view.page = companion::Page::Hanzi;
-        view.writing.Select(word, lv_tick_get());
-        view.panel.CloseOptions();
-        view.pressed = false;
-        view.rebuild = true;
     }
     if (view.page == companion::Page::Hanzi) {
         if (view.rebuild) {
@@ -314,11 +318,9 @@ void AttachHome() {
                 return;
             }
             if (!view.panel.options && std::abs(dx) >= 72 && 2 * std::abs(dx) > 3 * std::abs(dy)) {
-                constexpr companion::Page pages[] = {companion::Page::Home, companion::Page::Focus,
-                                                     companion::Page::Assistant,
-                                                     companion::Page::Hanzi};
-                const auto index = static_cast<unsigned>(view.page);
-                view.page = pages[(index + (dx < 0 ? 1 : 3)) % 4];
+                view.page = companion::Adjacent(
+                    view.page, dx < 0 ? companion::Swipe::Left : companion::Swipe::Right,
+                    companion::Page::Hanzi);
                 view.rebuild = true;
                 return;
             }
@@ -338,6 +340,17 @@ void AttachHome() {
 }
 
 void RegisterDesktopTools(McpServer& server) {
+    server.AddTool("self.desktop.open",
+                   "用户明确要求切换页面时调用。page 可选 home 桌面、focus 番茄钟、assistant "
+                   "助手、hanzi 汉字学习。指定汉字请用 self.hanzi.show。仅切页，不启动或停止计时。",
+                   PropertyList({Property("page", kPropertyTypeString)}),
+                   [](const PropertyList& p) -> ToolResult {
+                       auto page = companion::ResolvePage(p["page"].value<std::string>());
+                       if (!page)
+                           return std::unexpected("设备暂无此页面");
+                       requests.Open(*page);
+                       return std::string("已安排在对话和响铃结束后切换页面");
+                   });
     server.AddTool(
         "self.hanzi.show",
         "教用户写一个汉字。传单个汉字，成功后请读出拼音、部首和例词，结束对话后设备展示笔顺。",
@@ -346,7 +359,7 @@ void RegisterDesktopTools(McpServer& server) {
             auto index = hanzi::Find(p["word"].value<std::string>());
             if (index < 0)
                 return std::unexpected("本地字库暂无这个字");
-            requested_word.store(index);
+            requests.Open(companion::Page::Hanzi, index);
             auto& word = hanzi::words[index];
             return std::string(word.word) + " " + word.reading + " 部首 " + word.radical +
                    " 例词 " + word.example;
